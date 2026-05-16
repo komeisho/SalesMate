@@ -119,6 +119,14 @@ body{font-family:"Noto Sans SC",-apple-system,"PingFang SC",sans-serif;backgroun
 .mini-list{display:grid;gap:7px;}
 .mini-item{font-size:12px;line-height:1.5;color:var(--dim);border:1px solid var(--border);border-radius:var(--rxs);padding:9px;}
 .mini-item .mini-title{color:var(--text);font-weight:600;margin-bottom:2px;}
+.client-list{display:grid;gap:8px;}
+.client-card{border:1px solid var(--border);border-radius:var(--rxs);padding:12px;cursor:pointer;transition:all var(--ease);background:rgba(255,255,255,0.016);}
+.client-card:hover{border-color:var(--border-b);transform:translateY(-1px);}
+.client-card .cn{font-size:13px;font-weight:700;color:var(--text);margin-bottom:4px;}
+.client-card .cs{font-size:12px;color:var(--dim);line-height:1.5;}
+.client-card .cm{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;font-size:11px;color:var(--muted);}
+.empty-state{color:var(--muted);text-align:center;padding:18px 0;font-size:12px;line-height:1.6;}
+.integration-note{margin-top:10px;padding:9px 10px;border:1px solid var(--border);border-radius:var(--rxs);font-size:12px;color:var(--muted);line-height:1.5;background:rgba(255,255,255,0.014);}
 
 /* Bot */
 .bot{display:inline-flex;align-items:center;gap:7px;padding:10px 20px;border:none;border-radius:var(--rxs);font-size:13px;font-weight:600;cursor:pointer;transition:all var(--ease);font-family:inherit;}
@@ -210,7 +218,7 @@ textarea.inp{min-height:140px;resize:vertical;line-height:1.7;}
     <div class="ni act" onclick="go('dash')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>今日指挥台</span></div>
     <div class="ni" onclick="go('intel')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M5 20c0-4 3-7 7-7s7 3 7 7"/></svg><span>客户作战室</span></div>
     <div class="ni" onclick="go('notes')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg><span>笔记 & 日程</span><span class="badge">IMA</span></div>
-    <div class="ni" onclick="go('pipeline')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M18 20V10m-6 10V4M6 20v-6"/></svg><span>商机 Pipeline</span><span class="badge">4</span></div>
+    <div class="ni" onclick="go('pipeline')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M18 20V10m-6 10V4M6 20v-6"/></svg><span>商机 Pipeline</span><span class="badge" id="pipeline-badge">0</span></div>
     <div class="ni" onclick="go('roleplay')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg><span>AI 陪练</span><span class="badge" style="background:var(--teal)">AI</span></div>
     <div class="ni" onclick="go('review')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span>数据 & 心态</span></div>
   </div>
@@ -244,7 +252,11 @@ textarea.inp{min-height:140px;resize:vertical;line-height:1.7;}
 
   <!-- ====== 2. Client Intel ====== -->
   <div class="view hidden" id="v-intel">
-    <div class="ph"><div><h1>客户作战室</h1><p>输入客户名，AI 自动聚合公开信息 + CRM 历史 + 知识库案例</p></div></div>
+    <div class="ph"><div><h1>客户作战室</h1><p>沉淀客户资产，结合 AI 情报和 Pipeline 上下文推进下一步</p></div></div>
+    <div class="gr2" style="margin-bottom:16px;">
+      <div class="cd"><div class="cd-h">客户资产 <span id="client-count" style="font-size:11px;color:var(--muted);">加载中…</span></div><div class="cd-b"><div class="client-list" id="client-list"><p class="empty-state">加载客户中…</p></div></div></div>
+      <div class="cd"><div class="cd-h">客户详情</div><div class="cd-b" id="client-detail-panel"><p class="empty-state">选择左侧客户，查看商机、任务和最近跟进</p></div></div>
+    </div>
     <div class="cd"><div class="cd-b" style="display:flex;gap:10px;">
       <input class="inp" id="intel-q" placeholder="输入客户名称或行业关键词…" onkeydown="if(event.key==='Enter')doIntel()">
       <button class="bot bot-p" onclick="doIntel()">🔍 AI 分析</button>
@@ -282,7 +294,7 @@ textarea.inp{min-height:140px;resize:vertical;line-height:1.7;}
 
   <!-- ====== 4. Pipeline ====== -->
   <div class="view hidden" id="v-pipeline">
-    <div class="ph"><div><h1>商机 Pipeline</h1><p><span class="dot-live"></span>2 个商机今日有更新</p></div></div>
+    <div class="ph"><div><h1>商机 Pipeline</h1><p><span class="dot-live"></span><span id="pipeline-subtitle">加载商机中…</span></p></div></div>
     <div class="pipe" id="pipeline-board"><p style="color:var(--muted);font-size:13px;">加载中…</p></div>
   </div>
 
@@ -310,20 +322,13 @@ textarea.inp{min-height:140px;resize:vertical;line-height:1.7;}
   <!-- ====== 6. Review ====== -->
   <div class="view hidden" id="v-review">
     <div class="ph"><div><h1>数据 & 心态教练</h1><p>拜访统计 · 经验复盘 · AI 策略建议</p></div></div>
-    <div class="gr3" style="margin-bottom:16px;">
-      <div class="cd"><div class="cd-b" style="text-align:center;padding:24px;"><div class="kv" style="color:var(--pri);font-family:Syne;font-size:36px;font-weight:800;">148</div><div style="font-size:11px;color:var(--muted);margin-top:4px;">历史拜访总量</div><div class="ks up" style="margin-top:4px;">▲ 本月 42 次</div></div></div>
-      <div class="cd"><div class="cd-b" style="text-align:center;padding:24px;"><div class="kv" style="color:var(--teal);font-family:Syne;font-size:36px;font-weight:800;">67%</div><div style="font-size:11px;color:var(--muted);margin-top:4px;">低谷反弹率</div><div class="ks up" style="margin-top:4px;">被拒后一周内成交</div></div></div>
-      <div class="cd"><div class="cd-b" style="text-align:center;padding:24px;"><div class="kv" style="color:var(--amber);font-family:Syne;font-size:36px;font-weight:800;">32</div><div style="font-size:11px;color:var(--muted);margin-top:4px;">平均方案准备(分钟)</div><div class="ks up" style="margin-top:4px;">▼ 比人工快 85%</div></div></div>
-    </div>
+    <div class="gr3" style="margin-bottom:16px;" id="review-kpis"></div>
     <div class="gr2">
-      <div class="cd"><div class="cd-h">📊 经验复盘 <span style="color:var(--teal);font-size:11px;">AI 总结</span></div><div class="cd-b" style="font-size:13px;line-height:1.9;color:var(--muted);">
-        <p>📌 <strong style="color:var(--text);">发现：</strong>你的最佳成交时段是<strong style="color:var(--teal);">上午 9-11 点</strong>（成交率 41%）。需求确认超 7 天的商机成交率降至 12%。AI 生成方案转化率高 53%。</p>
-        <p style="margin-top:8px;">📌 <strong style="color:var(--text);">丢单归因：</strong>过去 30 天丢掉 7 个，5 个卡在预算不足。建议需求确认阶段增加<strong style="color:var(--red);">预算验证环节</strong>。</p>
-      </div></div>
+      <div class="cd"><div class="cd-h">📊 经验复盘 <span style="color:var(--teal);font-size:11px;">Workspace</span></div><div class="cd-b" id="review-summary" style="font-size:13px;line-height:1.9;color:var(--muted);"></div></div>
       <div class="mind">
         <div class="mh">🧠 AI 心态教练</div>
-        <div class="mq">「你的拜访量排名前 20%，但方案提交到成交转化只有 15%（均值 28%）。把时间从'见更多人'转到'把方案做更好'上。」</div>
-        <div class="md">📊 148 次拜访中，38% 停留在初次见面后无推进<br>💡 本周减少 2 次新拜访，优化 3 个在谈方案<br>🎯 按历史数据，月成交额可从 ¥2.85M 提至 ¥3.4M</div>
+        <div class="mq" id="mind-quote">加载 workspace 建议中…</div>
+        <div class="md" id="mind-detail"></div>
         <button class="bot bot-o" style="margin-top:12px;width:100%;" onclick="go('roleplay')">🎯 去 AI 陪练提升技巧</button>
       </div>
     </div>
@@ -379,6 +384,36 @@ textarea.inp{min-height:140px;resize:vertical;line-height:1.7;}
     <button class="bot bot-o" onclick="closeOppDrawer()">取消</button>
   </div>
   <div class="context-block">
+    <h3>新增跟进</h3>
+    <div class="form-row">
+      <label for="activity-summary">摘要</label>
+      <input class="inp" id="activity-summary" placeholder="例如：确认预算口径">
+    </div>
+    <div class="form-row">
+      <label for="activity-content">跟进内容</label>
+      <textarea class="inp" id="activity-content" style="min-height:90px;" placeholder="记录客户反馈、承诺事项、异议和下一步判断"></textarea>
+    </div>
+    <button class="bot bot-o" onclick="addActivity()">保存跟进</button>
+  </div>
+  <div class="context-block">
+    <h3>新增任务</h3>
+    <div class="form-row">
+      <label for="new-task-title">任务</label>
+      <input class="inp" id="new-task-title" placeholder="例如：补发 ROI 测算表">
+    </div>
+    <div class="gr2" style="gap:8px;">
+      <div class="form-row">
+        <label for="new-task-due">截止时间</label>
+        <input class="inp" id="new-task-due" placeholder="明天 / 本周五">
+      </div>
+      <div class="form-row">
+        <label for="new-task-priority">优先级</label>
+        <select class="inp" id="new-task-priority"><option>高</option><option selected>中</option><option>低</option></select>
+      </div>
+    </div>
+    <button class="bot bot-o" onclick="addTask()">保存任务</button>
+  </div>
+  <div class="context-block">
     <h3>历史跟进</h3>
     <div class="mini-list" id="client-activities"><div class="context-line">暂无跟进记录</div></div>
   </div>
@@ -394,6 +429,9 @@ let rpSid = '';
 let lastExtraction = null;
 let currentWorkspace = null;
 let activeOppId = '';
+let activeClientId = '';
+let lastReminderResult = {status:'ok', reminders:[]};
+let lastCalendarResult = {status:'ok', events:[]};
 
 async function api(path, opts={}) {
   const r = await fetch(API + path, {
@@ -437,24 +475,22 @@ function go(name) {
     const workspace = await api('/api/workspace').catch(() => null);
     if (workspace) {
       renderWorkspace(workspace);
-      renderTasks(workspace.dashboard.tasks || [], []);
+      renderTasks(workspace.dashboard.tasks || [], lastReminderResult);
     }
-    const remP = api('/api/reminders').catch(() => ({reminders:[]}));
-    const calP = api('/api/calendar/today').catch(() => ({events:[]}));
+    const remP = api('/api/reminders').catch(e => ({status:'unavailable', message:e.message, reminders:[]}));
+    const calP = api('/api/calendar/today').catch(e => ({status:'unavailable', message:e.message, events:[]}));
     const briefP = api('/api/daily-brief').catch(() => ({brief:'AI 不可用'}));
 
     const [cal, rem] = await Promise.all([calP, remP]);
-    renderTasks(workspace?.dashboard?.tasks || [], rem.reminders || []);
+    lastReminderResult = rem;
+    lastCalendarResult = cal;
+    renderTasks(workspace?.dashboard?.tasks || [], rem);
+    renderCalendar(cal, 'cal-today', 5);
+    renderCalendar(cal, 'cal-week', 7);
 
     const brief = await briefP;
     document.getElementById('brief-text').textContent = brief.brief || '今日无特别简报';
     document.getElementById('daily-brief').innerHTML = brief.brief ? `<p style="font-size:15px;line-height:1.7;">${esc(brief.brief)}</p>` : '<p style="color:var(--muted);">AI 服务未连接</p>';
-
-    if (cal.events && cal.events.length) {
-      document.getElementById('cal-today').innerHTML = cal.events.slice(0,5).map((e,i) =>
-        `<div class="sch"><div class="sch-t">${esc(e.date.slice(-5))}</div><div class="sch-d d${(i%4)+1}"></div><div class="sch-c"><div class="st">${esc(e.title)}</div>${e.location?`<div class="sd">${esc(e.location)}</div>`:''}</div></div>`
-      ).join('');
-    } else document.getElementById('cal-today').innerHTML = '<p style="color:var(--muted);text-align:center;padding:16px 0;">今日无日程</p>';
 
   } catch(e) { console.error('init error:', e); }
 })();
@@ -462,32 +498,61 @@ function go(name) {
 async function refreshWorkspace() {
   const workspace = await api('/api/workspace');
   renderWorkspace(workspace);
-  renderTasks(workspace.dashboard.tasks || [], []);
+  renderTasks(workspace.dashboard.tasks || [], lastReminderResult);
 }
 
 function renderWorkspace(workspace) {
+  if (!workspace.clients) workspace.clients = currentWorkspace?.clients || [];
+  if (!workspace.activities) workspace.activities = currentWorkspace?.activities || [];
   currentWorkspace = workspace;
   const m = workspace.dashboard.metrics;
   document.getElementById('kpi-clients').textContent = m.clients;
   document.getElementById('kpi-opps').textContent = m.open_opportunities;
   document.getElementById('kpi-tasks').textContent = m.open_tasks;
   document.getElementById('kpi-amount').textContent = fmtMoney(m.pipeline_amount);
+  document.getElementById('pipeline-badge').textContent = m.open_opportunities;
   renderPipeline(workspace.pipeline || []);
+  renderClients(workspace.clients || []);
+  renderReview(workspace);
 }
 
-function renderTasks(tasks, reminders) {
+function renderTasks(tasks, reminderResult) {
+  const reminders = reminderResult?.reminders || [];
   const localTasks = tasks.map(t =>
     `<div class="sch"><button class="bot bot-g" style="padding:0 6px;" onclick="completeTask('${esc(t.id)}')">✓</button><div class="sch-d ${t.priority==='高'?'d3':'d1'}"></div><div class="sch-c"><div class="st">${esc(t.title)}</div><div class="sd">${esc(t.due || '待定')} · SalesMate</div></div></div>`
   );
   const reminderTasks = reminders.map(r =>
     `<div class="sch"><div class="sch-d d2"></div><div class="sch-c"><div class="st">${esc(r.title)}</div>${r.list?`<div class="sd">${esc(r.list)} · 本地提醒</div>`:''}</div></div>`
   );
-  const html = [...localTasks, ...reminderTasks].join('');
-  document.getElementById('rem-today').innerHTML = html || '<p style="color:var(--muted);text-align:center;padding:12px 0;font-size:12px;">暂无推进任务。可以从「笔记 & 日程」提取并沉淀下一步动作。</p>';
+  let html = [...localTasks, ...reminderTasks].join('');
+  if (!html) html = '<p class="empty-state">暂无推进任务。可以从「笔记 & 日程」提取并沉淀下一步动作。</p>';
+  if (reminderResult?.status && reminderResult.status !== 'ok') {
+    html += `<div class="integration-note">本地提醒事项未接入：${esc(reminderResult.message || '请检查 Reminders 权限或 remindctl 配置')}。SalesMate 任务仍可正常使用。</div>`;
+  }
+  document.getElementById('rem-today').innerHTML = html;
+}
+
+function renderCalendar(cal, targetId, limit) {
+  const el = document.getElementById(targetId);
+  if (!el) return;
+  const events = cal?.events || [];
+  if (events.length) {
+    el.innerHTML = events.slice(0, limit).map((e,i) =>
+      `<div class="sch"><div class="sch-t">${esc((e.date || '').slice(-5))}</div><div class="sch-d d${(i%4)+1}"></div><div class="sch-c"><div class="st">${esc(e.title)}</div><div class="sd">${esc(e.time || '全天')}${e.location ? ' · '+esc(e.location) : ''}</div></div></div>`
+    ).join('');
+    return;
+  }
+  const label = cal?.status && cal.status !== 'ok'
+    ? `本地日历未接入：${esc(cal.message || '请检查 Calendar 权限')}`
+    : (targetId === 'cal-today' ? '今日无日程' : '本周无日程');
+  el.innerHTML = `<p class="empty-state">${label}</p>`;
 }
 
 function renderPipeline(pipeline) {
   const board = document.getElementById('pipeline-board');
+  const openCount = pipeline.reduce((sum, stage) => sum + (stage.stage === '成交' ? 0 : stage.count || 0), 0);
+  const staleCount = pipeline.flatMap(stage => stage.items || []).filter(opp => opp.risk).length;
+  document.getElementById('pipeline-subtitle').textContent = `${openCount} 个进行中商机 · ${staleCount} 个风险点待处理`;
   board.innerHTML = pipeline.map(stage => `
     <div class="pl">
       <div class="pl-h">${esc(stage.stage)} <span style="color:var(--pri)">${stage.count}</span></div>
@@ -503,6 +568,77 @@ function renderPipeline(pipeline) {
   `).join('');
 }
 
+function primaryOpportunityForClient(clientId) {
+  const all = (currentWorkspace?.pipeline || []).flatMap(stage => stage.items || []);
+  return all.find(opp => opp.client_id === clientId && opp.stage !== '成交') || all.find(opp => opp.client_id === clientId);
+}
+
+function renderClients(clients) {
+  document.getElementById('client-count').textContent = `${clients.length} 个客户`;
+  const list = document.getElementById('client-list');
+  list.innerHTML = clients.map(c => {
+    const opp = primaryOpportunityForClient(c.id);
+    return `<div class="client-card" onclick="selectClient('${esc(c.id)}')">
+      <div class="cn">${esc(c.name)}</div>
+      <div class="cs">${esc(c.summary || '暂无客户摘要')}</div>
+      <div class="cm"><span>${esc(c.industry || '行业待补充')}</span><span>${opp ? esc(opp.stage) + ' · ' + fmtMoney(opp.amount) : '暂无商机'}</span></div>
+    </div>`;
+  }).join('') || '<p class="empty-state">暂无客户。可以从销售笔记中提取并沉淀客户资产。</p>';
+}
+
+async function selectClient(clientId) {
+  const panel = document.getElementById('client-detail-panel');
+  panel.innerHTML = '<p class="empty-state">加载客户详情中…</p>';
+  try {
+    const detail = await api('/api/clients/'+clientId);
+    const c = detail.client || {};
+    const b = detail.brief || {};
+    const opp = primaryOpportunityForClient(clientId);
+    panel.innerHTML = `
+      <div class="context-line"><strong>${esc(c.name)}</strong>${c.industry ? ' · '+esc(c.industry) : ''}</div>
+      <div class="context-line">${esc(c.summary || '暂无客户摘要')}</div>
+      <div class="context-line">商机：<strong>${b.open_opportunities || 0}</strong> · 任务：<strong>${b.open_tasks || 0}</strong> · 金额：<strong>${fmtMoney(b.pipeline_amount)}</strong></div>
+      ${b.next_action ? `<div class="context-line">下一步：${esc(b.next_action)}</div>` : ''}
+      ${b.risk ? `<div class="context-line">风险：${esc(b.risk)}</div>` : ''}
+      <div class="drawer-actions">
+        ${opp ? `<button class="bot bot-p" onclick="openOppDrawer('${esc(opp.id)}','${esc(clientId)}')">打开商机作战卡</button>` : ''}
+        <button class="bot bot-o" onclick="analyzeClient('${esc(clientId)}')">AI 分析</button>
+      </div>
+      <div class="context-block" style="margin-bottom:0;">
+        <h3>最近跟进</h3>
+        ${(detail.activities || []).slice(0,3).map(a => `<div class="mini-item"><div class="mini-title">${esc(a.summary || '跟进记录')}</div><div>${esc((a.content || '').slice(0, 100))}</div></div>`).join('') || '<div class="context-line">暂无跟进记录</div>'}
+      </div>
+    `;
+  } catch(e) {
+    panel.innerHTML = `<p class="empty-state">客户详情加载失败：${esc(e.message)}</p>`;
+  }
+}
+
+function analyzeClient(clientId) {
+  const client = (currentWorkspace?.clients || []).find(c => c.id === clientId);
+  const name = client?.name || '';
+  if (!name) return toast('未找到客户名称', false);
+  document.getElementById('intel-q').value = name;
+  doIntel();
+}
+
+function renderReview(workspace) {
+  const m = workspace.dashboard.metrics;
+  const activities = workspace.activities || [];
+  const risks = (workspace.pipeline || []).flatMap(stage => stage.items || []).filter(opp => opp.risk);
+  document.getElementById('review-kpis').innerHTML = `
+    <div class="cd"><div class="cd-b" style="text-align:center;padding:24px;"><div class="kv" style="color:var(--pri);font-family:Syne;font-size:36px;font-weight:800;">${activities.length}</div><div style="font-size:11px;color:var(--muted);margin-top:4px;">已沉淀跟进</div><div class="ks up" style="margin-top:4px;">来自销售笔记</div></div></div>
+    <div class="cd"><div class="cd-b" style="text-align:center;padding:24px;"><div class="kv" style="color:var(--teal);font-family:Syne;font-size:36px;font-weight:800;">${m.open_opportunities}</div><div style="font-size:11px;color:var(--muted);margin-top:4px;">进行中商机</div><div class="ks up" style="margin-top:4px;">${fmtMoney(m.pipeline_amount)} 未成交金额</div></div></div>
+    <div class="cd"><div class="cd-b" style="text-align:center;padding:24px;"><div class="kv" style="color:var(--amber);font-family:Syne;font-size:36px;font-weight:800;">${risks.length}</div><div style="font-size:11px;color:var(--muted);margin-top:4px;">风险商机</div><div class="ks up" style="margin-top:4px;">优先补齐决策链和预算</div></div></div>
+  `;
+  document.getElementById('review-summary').innerHTML = `
+    <p><strong style="color:var(--text);">当前重点：</strong>${m.open_tasks} 个未完成任务正在拉动 ${m.open_opportunities} 个商机，Pipeline 总额 <strong style="color:var(--teal);">${fmtMoney(m.pipeline_amount)}</strong>。</p>
+    <p style="margin-top:8px;"><strong style="color:var(--text);">推进建议：</strong>${risks.length ? `先处理 ${risks.length} 个带风险的商机，尤其是 ${esc(risks[0].client_name)} 的「${esc(risks[0].risk)}」。` : '当前没有显式风险，建议继续把下一步动作写清楚并设置截止时间。'}</p>
+  `;
+  document.getElementById('mind-quote').textContent = `「不要让 ${m.open_tasks} 个待办平均分走注意力。今天只需要把最高金额或最高风险的商机向前推一格。」`;
+  document.getElementById('mind-detail').innerHTML = `客户资产 ${m.clients} 个<br>进行中商机 ${m.open_opportunities} 个<br>已赢单金额 ${fmtMoney(m.won_amount || 0)}`;
+}
+
 function findOpportunity(id) {
   for (const stage of (currentWorkspace?.pipeline || [])) {
     const found = (stage.items || []).find(opp => opp.id === id);
@@ -515,6 +651,7 @@ function openOppDrawer(id, clientId='') {
   const opp = findOpportunity(id);
   if (!opp) return toast('未找到商机', false);
   activeOppId = id;
+  activeClientId = clientId || opp.client_id || '';
   document.getElementById('opp-title').textContent = opp.client_name;
   document.getElementById('opp-subtitle').textContent = opp.next_action || '补充下一步动作，让商机继续向前';
   document.getElementById('opp-current-stage').textContent = opp.stage;
@@ -524,6 +661,11 @@ function openOppDrawer(id, clientId='') {
   document.getElementById('opp-next-action').value = opp.next_action || '';
   document.getElementById('opp-next-due').value = opp.next_due || '';
   document.getElementById('opp-risk').value = opp.risk || '';
+  document.getElementById('activity-summary').value = '';
+  document.getElementById('activity-content').value = '';
+  document.getElementById('new-task-title').value = '';
+  document.getElementById('new-task-due').value = '';
+  document.getElementById('new-task-priority').value = '中';
   renderClientContext(null);
   document.getElementById('opp-mask').classList.remove('hidden');
   document.getElementById('opp-drawer').classList.remove('hidden');
@@ -532,8 +674,47 @@ function openOppDrawer(id, clientId='') {
 
 function closeOppDrawer() {
   activeOppId = '';
+  activeClientId = '';
   document.getElementById('opp-mask').classList.add('hidden');
   document.getElementById('opp-drawer').classList.add('hidden');
+}
+
+function applyWorkspaceResponse(payload) {
+  if (payload?.workspace) {
+    renderWorkspace(payload.workspace);
+    renderTasks(payload.workspace.dashboard.tasks || [], lastReminderResult);
+  }
+  if (payload?.client_detail) renderClientContext(payload.client_detail);
+}
+
+async function addActivity() {
+  if (!activeClientId) return toast('请先打开商机', false);
+  const content = document.getElementById('activity-content').value.trim();
+  const summary = document.getElementById('activity-summary').value.trim();
+  if (!content) return toast('请输入跟进内容', false);
+  try {
+    const r = await api('/api/activities', {method:'POST', body:{client_id:activeClientId, opportunity_id:activeOppId, summary, content}});
+    applyWorkspaceResponse(r);
+    document.getElementById('activity-summary').value = '';
+    document.getElementById('activity-content').value = '';
+    toast('跟进已保存');
+  } catch(e) { toast('保存跟进失败: '+e.message, false); }
+}
+
+async function addTask() {
+  if (!activeClientId) return toast('请先打开商机', false);
+  const title = document.getElementById('new-task-title').value.trim();
+  const due = document.getElementById('new-task-due').value.trim();
+  const priority = document.getElementById('new-task-priority').value;
+  if (!title) return toast('请输入任务内容', false);
+  try {
+    const r = await api('/api/tasks', {method:'POST', body:{client_id:activeClientId, opportunity_id:activeOppId, title, due, priority}});
+    applyWorkspaceResponse(r);
+    document.getElementById('new-task-title').value = '';
+    document.getElementById('new-task-due').value = '';
+    document.getElementById('new-task-priority').value = '中';
+    toast('任务已保存');
+  } catch(e) { toast('保存任务失败: '+e.message, false); }
 }
 
 async function saveOpportunity() {
@@ -682,22 +863,12 @@ async function extractNote() {
 async function ingestNote() {
   if (!lastExtraction) return toast('请先提取笔记', false);
   try {
-    const r = await api('/api/notes/ingest', {method:'POST', body:lastExtraction});
-    renderWorkspace({dashboard:r.dashboard, pipeline:r.pipeline});
-    renderTasks(r.dashboard.tasks || [], []);
+    await api('/api/notes/ingest', {method:'POST', body:lastExtraction});
+    await refreshWorkspace();
     document.getElementById('ingest-note-btn').classList.add('hidden');
     toast('已沉淀为客户、商机和任务');
   } catch(e) { toast('沉淀失败: '+e.message, false); }
 }
-
-// ─── Calendar ───
-(async function loadCal() {
-  try { const r = await api('/api/calendar/today'); if (r.events) {
-    document.getElementById('cal-week').innerHTML = r.events.slice(0,7).map((e,i) =>
-      `<div class="sch"><div class="sch-t">${esc(e.date.slice(-5))}</div><div class="sch-d d${(i%4)+1}"></div><div class="sch-c"><div class="st">${esc(e.title)}</div>${e.location?`<div class="sd">📍 ${esc(e.location)}</div>`:''}</div></div>`
-    ).join('') || '<p style="color:var(--muted);text-align:center;">本周无日程</p>';
-  }} catch(e) {}
-})();
 
 // ─── Roleplay ───
 async function startRP() {
@@ -752,7 +923,7 @@ async function scoreRP() {
 function toggleTheme(){const el=document.documentElement;const cur=el.getAttribute('data-theme')==='light'?'dark':'light';el.setAttribute('data-theme',cur);localStorage.setItem('salesmate-theme',cur);updateToggleBtn()}
 function updateToggleBtn(){const btn=document.getElementById('theme-btn');if(!btn)return;const isLight=document.documentElement.getAttribute('data-theme')==='light';btn.innerHTML=isLight?'<span class="toggle-icon">☀️</span> 浅色':'<span class="toggle-icon">🌙</span> 深色'}
 
-window.SalesMate = {go, refreshWorkspace, openOppDrawer, closeOppDrawer, loadClientContext};
+window.SalesMate = {go, refreshWorkspace, openOppDrawer, closeOppDrawer, loadClientContext, addActivity, addTask, analyzeClient};
 
 // Init
 go('dash');

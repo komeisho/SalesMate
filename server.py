@@ -120,6 +120,14 @@ def _dashboard(store: dict) -> dict:
         'hot_opportunities': hot_opps
     }
 
+def _workspace_payload(store: dict) -> dict:
+    return {
+        'dashboard': _dashboard(store),
+        'pipeline': _pipeline_summary(store),
+        'clients': store['clients'],
+        'activities': store['activities'][-20:]
+    }
+
 def _client_detail(store: dict, client_id: str) -> dict:
     client = next((c for c in store['clients'] if c.get('id') == client_id), None)
     if not client:
@@ -153,6 +161,12 @@ def _client_detail(store: dict, client_id: str) -> dict:
         }
     }
 
+def _find_client_by_id(store: dict, client_id: str) -> Optional[dict]:
+    return next((c for c in store['clients'] if c.get('id') == client_id), None)
+
+def _find_opportunity_by_id(store: dict, opp_id: str) -> Optional[dict]:
+    return next((o for o in store['opportunities'] if o.get('id') == opp_id), None)
+
 # ─── IMA helpers ────────────────────────────────────────
 def _ima(api_path: str, body: dict = None) -> dict:
     """调用 IMA API
@@ -175,8 +189,8 @@ def _ima_opts() -> str:
     return json.dumps({'clientId': cid, 'apiKey': akey})
 
 # ─── Calendar helpers ────────────────────────────────────
-def _get_calendar_events(days: int = 7) -> list:
-    """通过 osascript 获取日历事件"""
+def _calendar_result(days: int = 7) -> dict:
+    """通过 osascript 获取日历事件，并返回可展示的集成状态。"""
     script = '''
     tell application "Calendar"
         set evList to {}
@@ -203,8 +217,11 @@ def _get_calendar_events(days: int = 7) -> list:
     '''
     try:
         r = subprocess.run(['osascript', '-e', script], capture_output=True, text=True, timeout=20)
-        if r.returncode != 0 or not r.stdout.strip() or r.stdout.strip() == 'EMPTY':
-            return []
+        if r.returncode != 0:
+            msg = (r.stderr or 'Calendar 暂时不可用').strip()
+            return {'status': 'unavailable', 'message': msg, 'events': []}
+        if not r.stdout.strip() or r.stdout.strip() == 'EMPTY':
+            return {'status': 'ok', 'message': '未来 7 天暂无日程', 'events': []}
         events = []
         for line in r.stdout.strip().split('\n'):
             if not line.strip(): continue
@@ -215,23 +232,41 @@ def _get_calendar_events(days: int = 7) -> list:
                 'time': parts[2].strip() if len(parts) > 2 else '',
                 'location': parts[3].strip() if len(parts) > 3 else ''
             })
-        return events
-    except: return []
+        events.sort(key=lambda e: (e.get('date', ''), e.get('time', '')))
+        return {'status': 'ok', 'message': '', 'events': events}
+    except subprocess.TimeoutExpired:
+        return {'status': 'unavailable', 'message': 'Calendar 响应超时，请检查系统权限', 'events': []}
+    except Exception as exc:
+        return {'status': 'unavailable', 'message': str(exc), 'events': []}
+
+def _get_calendar_events(days: int = 7) -> list:
+    return _calendar_result(days)['events']
 
 # ─── Reminders helpers ───────────────────────────────────
-def _get_reminders() -> list:
-    """获取待办：优先 remindctl，不可用则静默返回空"""
+def _reminders_result() -> dict:
+    """获取待办：优先 remindctl，不可用时返回可展示的降级原因。"""
     try:
         r = subprocess.run(['remindctl', 'today', '--json'],
                            capture_output=True, text=True, timeout=5)
         if r.returncode == 0 and r.stdout.strip():
             data = json.loads(r.stdout)
-            return [{'id': d.get('id',''), 'title': d.get('title',''),
-                     'due': d.get('dueDate',''), 'list': d.get('list',''),
-                     'completed': d.get('completed',False)}
-                    for d in (data if isinstance(data,list) else [])]
-    except: pass
-    return []  # 无权限时静默降级，前端展示提示
+            reminders = [{'id': d.get('id',''), 'title': d.get('title',''),
+                          'due': d.get('dueDate',''), 'list': d.get('list',''),
+                          'completed': d.get('completed',False)}
+                         for d in (data if isinstance(data,list) else [])]
+            return {'status': 'ok', 'source': 'remindctl', 'message': '', 'reminders': reminders}
+        msg = (r.stderr or 'Reminders 暂无可读取数据').strip()
+        status = 'permission_required' if 'denied' in msg.lower() or 'access' in msg.lower() else 'unavailable'
+        return {'status': status, 'source': 'remindctl', 'message': msg, 'reminders': []}
+    except FileNotFoundError:
+        return {'status': 'unavailable', 'source': 'remindctl', 'message': '未安装 remindctl，已仅显示 SalesMate 任务', 'reminders': []}
+    except subprocess.TimeoutExpired:
+        return {'status': 'permission_required', 'source': 'remindctl', 'message': '提醒事项访问超时，请检查系统授权', 'reminders': []}
+    except Exception as exc:
+        return {'status': 'unavailable', 'source': 'remindctl', 'message': str(exc), 'reminders': []}
+
+def _get_reminders() -> list:
+    return _reminders_result()['reminders']
 
 def _add_reminder(title: str, due: str = 'today') -> dict:
     raise HTTPException(500, '提醒事项功能需要系统授权：请在「系统设置→隐私与安全性→提醒事项」中允许 Terminal')
@@ -297,6 +332,19 @@ class OpportunityUpdateReq(BaseModel):
     next_due: str = ''
     risk: str = ''
 
+class ActivityCreateReq(BaseModel):
+    client_id: str
+    opportunity_id: str = ''
+    summary: str = ''
+    content: str = ''
+
+class TaskCreateReq(BaseModel):
+    client_id: str
+    opportunity_id: str = ''
+    title: str
+    priority: str = '中'
+    due: str = ''
+
 # ─── Session store (in-memory, for roleplay) ─────────────
 sessions: dict = {}
 
@@ -311,20 +359,20 @@ async def health():
         'status': 'ok',
         'ds_configured': bool(DS_KEY),
         'ima_configured': IMA_SCRIPT.exists(),
-        'reminders_available': bool(_get_reminders()),
-        'calendar_available': bool(_get_calendar_events(1)),
         'workspace_store': str(STORE_PATH)
+    }
+
+@app.get('/api/integrations/status')
+async def integrations_status():
+    return {
+        'reminders': _reminders_result(),
+        'calendar': _calendar_result(1)
     }
 
 @app.get('/api/workspace')
 async def workspace():
     store = _load_store()
-    return {
-        'dashboard': _dashboard(store),
-        'pipeline': _pipeline_summary(store),
-        'clients': store['clients'],
-        'activities': store['activities'][-20:]
-    }
+    return _workspace_payload(store)
 
 @app.get('/api/pipeline')
 async def pipeline():
@@ -346,6 +394,63 @@ async def complete_task(task_id: str, req: TaskUpdateReq):
             _save_store(store)
             return {'ok': True, 'task': task}
     raise HTTPException(404, 'Task not found')
+
+@app.post('/api/tasks')
+async def create_task(req: TaskCreateReq):
+    store = _load_store()
+    client = _find_client_by_id(store, req.client_id)
+    if not client:
+        raise HTTPException(404, 'Client not found')
+    opp = _find_opportunity_by_id(store, req.opportunity_id) if req.opportunity_id else _find_open_opportunity(store, req.client_id)
+    ts = _now_iso()
+    task = {
+        'id': _slug('tsk'),
+        'title': req.title.strip(),
+        'client_id': client['id'],
+        'opportunity_id': opp.get('id') if opp else '',
+        'priority': req.priority or '中',
+        'due': req.due.strip(),
+        'done': False,
+        'source': 'manual',
+        'created_at': ts
+    }
+    if not task['title']:
+        raise HTTPException(400, 'Task title is required')
+    store['tasks'].append(task)
+    if opp:
+        opp['next_action'] = task['title']
+        opp['next_due'] = task['due']
+        opp['updated_at'] = ts
+    _save_store(store)
+    return {'ok': True, 'task': task, 'workspace': _workspace_payload(store), 'client_detail': _client_detail(store, client['id'])}
+
+@app.post('/api/activities')
+async def create_activity(req: ActivityCreateReq):
+    store = _load_store()
+    client = _find_client_by_id(store, req.client_id)
+    if not client:
+        raise HTTPException(404, 'Client not found')
+    opp = _find_opportunity_by_id(store, req.opportunity_id) if req.opportunity_id else _find_open_opportunity(store, req.client_id)
+    ts = _now_iso()
+    content = req.content.strip()
+    summary = req.summary.strip() or content[:60] or '手动跟进记录'
+    activity = {
+        'id': _slug('act'),
+        'client_id': client['id'],
+        'opportunity_id': opp.get('id') if opp else '',
+        'client_name': client.get('name', ''),
+        'summary': summary,
+        'content': content,
+        'created_at': ts
+    }
+    if not content:
+        raise HTTPException(400, 'Activity content is required')
+    store['activities'].append(activity)
+    client['updated_at'] = ts
+    if opp:
+        opp['updated_at'] = ts
+    _save_store(store)
+    return {'ok': True, 'activity': activity, 'workspace': _workspace_payload(store), 'client_detail': _client_detail(store, client['id'])}
 
 @app.post('/api/opportunities/{opp_id}')
 async def update_opportunity(opp_id: str, req: OpportunityUpdateReq):
@@ -618,13 +723,12 @@ async def ima_notes(req: ImaNoteReq):
 # ─── Calendar ────────────────────────────────────────────
 @app.get('/api/calendar/today')
 async def calendar_today():
-    events = _get_calendar_events(7)
-    return {'events': events}
+    return _calendar_result(7)
 
 # ─── Reminders ───────────────────────────────────────────
 @app.get('/api/reminders')
 async def get_reminders():
-    return {'reminders': _get_reminders()}
+    return _reminders_result()
 
 @app.post('/api/reminders')
 async def create_reminder(req: ReminderReq):

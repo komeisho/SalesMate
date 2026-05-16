@@ -17,6 +17,10 @@ The first upgrade turns the prototype into a small sales loop:
 3. Save the extraction into the local SalesMate workspace.
 4. Review generated clients, opportunities, and follow-up tasks from the dashboard and Pipeline.
 5. Open a Pipeline opportunity to edit the deal and review the linked client battlecard.
+6. Review client assets in the client war room, with live workspace metrics feeding the dashboard, pipeline, and review views.
+7. Add manual follow-up records and tasks from the opportunity battlecard.
+
+Calendar and Reminders integrations now return structured status messages from `/api/integrations/status` and feature APIs, so the UI can degrade gracefully when macOS privacy permissions are missing.
 
 Runtime workspace data is stored in `data/salesmate.json` and is intentionally ignored by Git.
 
