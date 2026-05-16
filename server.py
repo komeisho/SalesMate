@@ -4,6 +4,7 @@
 import os, json, subprocess, hashlib, time, uuid, asyncio
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import Optional
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse, JSONResponse
@@ -11,6 +12,8 @@ from pydantic import BaseModel
 import httpx
 
 BASE = Path(__file__).parent
+DATA_DIR = BASE / 'data'
+STORE_PATH = DATA_DIR / 'salesmate.json'
 K_SKILL = Path.home() / '.workbuddy/skills/ima-skill'
 IMA_SCRIPT = K_SKILL / 'ima_api.cjs'
 DS_KEY = (Path.home() / '.deepseek_key').read_text().strip() if (Path.home() / '.deepseek_key').exists() else ''
@@ -19,6 +22,103 @@ DS_MODEL = 'deepseek-chat'
 
 app = FastAPI(title='SalesMate')
 app.add_middleware(CORSMiddleware, allow_origins=['*'], allow_methods=['*'], allow_headers=['*'])
+
+# ─── Local sales workspace ───────────────────────────────
+PIPELINE_STAGES = ['新线索', '需求确认', '方案提交', '谈判', '成交']
+
+def _now_iso() -> str:
+    return datetime.now().replace(microsecond=0).isoformat()
+
+def _empty_store() -> dict:
+    return {
+        'clients': [],
+        'opportunities': [],
+        'activities': [],
+        'tasks': []
+    }
+
+def _load_store() -> dict:
+    DATA_DIR.mkdir(exist_ok=True)
+    if not STORE_PATH.exists():
+        store = _seed_store()
+        _save_store(store)
+        return store
+    try:
+        data = json.loads(STORE_PATH.read_text(encoding='utf-8'))
+    except json.JSONDecodeError:
+        data = _empty_store()
+    store = _empty_store()
+    store.update({k: data.get(k, v) for k, v in store.items()})
+    return store
+
+def _save_store(store: dict) -> None:
+    DATA_DIR.mkdir(exist_ok=True)
+    STORE_PATH.write_text(json.dumps(store, ensure_ascii=False, indent=2), encoding='utf-8')
+
+def _seed_store() -> dict:
+    ts = _now_iso()
+    clients = [
+        {'id': 'cli-huadong', 'name': '华东医药', 'industry': '制药', 'summary': '团队扩张中，关注销售管理效率。', 'created_at': ts, 'updated_at': ts},
+        {'id': 'cli-zoomlion', 'name': '中联重科', 'industry': '工程机械', 'summary': '需要验证跨区域销售协同。', 'created_at': ts, 'updated_at': ts},
+        {'id': 'cli-bank', 'name': '某国有银行', 'industry': '金融', 'summary': '关注 ROI、合规和落地可行性。', 'created_at': ts, 'updated_at': ts}
+    ]
+    opportunities = [
+        {'id': 'opp-huadong', 'client_id': 'cli-huadong', 'client_name': '华东医药', 'stage': '新线索', 'amount': 320000, 'next_action': '周五前发送销售团队扩张方案', 'next_due': '本周五', 'risk': '未确认预算和决策链', 'updated_at': ts},
+        {'id': 'opp-zoomlion', 'client_id': 'cli-zoomlion', 'client_name': '中联重科', 'stage': '需求确认', 'amount': 1200000, 'next_action': '补充跨区域协同案例', 'next_due': '今天', 'risk': '需求确认超过 7 天可能降温', 'updated_at': ts},
+        {'id': 'opp-bank', 'client_id': 'cli-bank', 'client_name': '某国有银行', 'stage': '谈判', 'amount': 2100000, 'next_action': '准备 ROI 和同业案例', 'next_due': '本周', 'risk': '数据支撑不足会影响签约', 'updated_at': ts}
+    ]
+    tasks = [
+        {'id': 'tsk-huadong-plan', 'title': '给华东医药发送初版方案', 'client_id': 'cli-huadong', 'opportunity_id': 'opp-huadong', 'priority': '高', 'due': '本周五', 'done': False, 'source': 'seed', 'created_at': ts},
+        {'id': 'tsk-bank-roi', 'title': '补充银行客户 ROI 测算页', 'client_id': 'cli-bank', 'opportunity_id': 'opp-bank', 'priority': '高', 'due': '本周', 'done': False, 'source': 'seed', 'created_at': ts}
+    ]
+    return {'clients': clients, 'opportunities': opportunities, 'activities': [], 'tasks': tasks}
+
+def _slug(prefix: str) -> str:
+    return f'{prefix}-{uuid.uuid4().hex[:8]}'
+
+def _find_client(store: dict, name: str) -> Optional[dict]:
+    clean = (name or '').strip()
+    if not clean:
+        return None
+    for client in store['clients']:
+        if client.get('name') == clean:
+            return client
+    return None
+
+def _find_open_opportunity(store: dict, client_id: str) -> Optional[dict]:
+    for opp in store['opportunities']:
+        if opp.get('client_id') == client_id and opp.get('stage') != '成交':
+            return opp
+    return None
+
+def _pipeline_summary(store: dict) -> list:
+    stages = []
+    for stage in PIPELINE_STAGES:
+        items = [o for o in store['opportunities'] if o.get('stage') == stage]
+        total = sum(int(o.get('amount') or 0) for o in items)
+        stages.append({'stage': stage, 'count': len(items), 'total': total, 'items': items})
+    return stages
+
+def _dashboard(store: dict) -> dict:
+    open_tasks = [t for t in store['tasks'] if not t.get('done')]
+    hot_opps = sorted(
+        [o for o in store['opportunities'] if o.get('stage') != '成交'],
+        key=lambda o: o.get('updated_at', ''),
+        reverse=True
+    )[:5]
+    open_pipeline = [o for o in store['opportunities'] if o.get('stage') != '成交']
+    won_pipeline = [o for o in store['opportunities'] if o.get('stage') == '成交']
+    return {
+        'metrics': {
+            'clients': len(store['clients']),
+            'open_opportunities': len(open_pipeline),
+            'open_tasks': len(open_tasks),
+            'pipeline_amount': sum(int(o.get('amount') or 0) for o in open_pipeline),
+            'won_amount': sum(int(o.get('amount') or 0) for o in won_pipeline)
+        },
+        'tasks': open_tasks[:8],
+        'hot_opportunities': hot_opps
+    }
 
 # ─── IMA helpers ────────────────────────────────────────
 def _ima(api_path: str, body: dict = None) -> dict:
@@ -150,6 +250,19 @@ class ReminderReq(BaseModel):
     title: str
     due: str = 'today'
 
+class IngestNoteReq(BaseModel):
+    content: str = ''
+    extraction: dict = {}
+
+class TaskUpdateReq(BaseModel):
+    done: bool = True
+
+class OpportunityUpdateReq(BaseModel):
+    stage: str = ''
+    next_action: str = ''
+    next_due: str = ''
+    risk: str = ''
+
 # ─── Session store (in-memory, for roleplay) ─────────────
 sessions: dict = {}
 
@@ -164,8 +277,151 @@ async def health():
         'status': 'ok',
         'ds_configured': bool(DS_KEY),
         'ima_configured': IMA_SCRIPT.exists(),
-        'reminders_available': True,
-        'calendar_available': True
+        'reminders_available': bool(_get_reminders()),
+        'calendar_available': bool(_get_calendar_events(1)),
+        'workspace_store': str(STORE_PATH)
+    }
+
+@app.get('/api/workspace')
+async def workspace():
+    store = _load_store()
+    return {
+        'dashboard': _dashboard(store),
+        'pipeline': _pipeline_summary(store),
+        'clients': store['clients'],
+        'activities': store['activities'][-20:]
+    }
+
+@app.get('/api/pipeline')
+async def pipeline():
+    store = _load_store()
+    return {'pipeline': _pipeline_summary(store)}
+
+@app.post('/api/tasks/{task_id}/complete')
+async def complete_task(task_id: str, req: TaskUpdateReq):
+    store = _load_store()
+    for task in store['tasks']:
+        if task.get('id') == task_id:
+            task['done'] = req.done
+            task['completed_at'] = _now_iso() if req.done else ''
+            _save_store(store)
+            return {'ok': True, 'task': task}
+    raise HTTPException(404, 'Task not found')
+
+@app.post('/api/opportunities/{opp_id}')
+async def update_opportunity(opp_id: str, req: OpportunityUpdateReq):
+    store = _load_store()
+    for opp in store['opportunities']:
+        if opp.get('id') == opp_id:
+            if req.stage:
+                if req.stage not in PIPELINE_STAGES:
+                    raise HTTPException(400, 'Invalid pipeline stage')
+                opp['stage'] = req.stage
+            if req.next_action:
+                opp['next_action'] = req.next_action
+            if req.next_due:
+                opp['next_due'] = req.next_due
+            if req.risk:
+                opp['risk'] = req.risk
+            opp['updated_at'] = _now_iso()
+            _save_store(store)
+            return {'ok': True, 'opportunity': opp}
+    raise HTTPException(404, 'Opportunity not found')
+
+@app.post('/api/notes/ingest')
+async def ingest_note(req: IngestNoteReq):
+    store = _load_store()
+    extraction = req.extraction or {}
+    clients = extraction.get('clients') or []
+    todos = extraction.get('todos') or []
+    risks = extraction.get('risks') or []
+    summary = extraction.get('summary') or (req.content[:80] if req.content else '销售跟进记录')
+    ts = _now_iso()
+
+    touched_clients = []
+    touched_opps = []
+
+    if not clients:
+        clients = [{'name': '未归档客户', 'key_info': summary, 'company_intro': ''}]
+
+    for item in clients:
+        name = (item.get('name') or '').strip() or '未命名客户'
+        client = _find_client(store, name)
+        if not client:
+            client = {
+                'id': _slug('cli'),
+                'name': name,
+                'industry': '',
+                'summary': item.get('company_intro') or item.get('key_info') or '',
+                'created_at': ts,
+                'updated_at': ts
+            }
+            store['clients'].append(client)
+        else:
+            client['summary'] = item.get('company_intro') or item.get('key_info') or client.get('summary', '')
+            client['updated_at'] = ts
+        touched_clients.append(client)
+
+        opp = _find_open_opportunity(store, client['id'])
+        if not opp:
+            opp = {
+                'id': _slug('opp'),
+                'client_id': client['id'],
+                'client_name': client['name'],
+                'stage': '新线索',
+                'amount': 0,
+                'next_action': '',
+                'next_due': '',
+                'risk': '',
+                'updated_at': ts
+            }
+            store['opportunities'].append(opp)
+        opp['updated_at'] = ts
+        if item.get('key_info'):
+            opp['next_action'] = opp.get('next_action') or item.get('key_info')
+        touched_opps.append(opp)
+
+    primary_client = touched_clients[0]
+    primary_opp = touched_opps[0]
+    activity = {
+        'id': _slug('act'),
+        'client_id': primary_client['id'],
+        'opportunity_id': primary_opp['id'],
+        'client_name': primary_client['name'],
+        'summary': summary,
+        'content': req.content,
+        'created_at': ts
+    }
+    store['activities'].append(activity)
+
+    for todo in todos:
+        task = {
+            'id': _slug('tsk'),
+            'title': todo.get('task') or '跟进客户',
+            'client_id': primary_client['id'],
+            'opportunity_id': primary_opp['id'],
+            'priority': todo.get('priority') or '中',
+            'due': todo.get('due') or '',
+            'done': False,
+            'source': 'note_extract',
+            'created_at': ts
+        }
+        store['tasks'].append(task)
+        if not primary_opp.get('next_action'):
+            primary_opp['next_action'] = task['title']
+            primary_opp['next_due'] = task['due']
+
+    if risks:
+        primary_opp['risk'] = '；'.join([r.get('item', '') for r in risks if r.get('item')])[:160]
+
+    _save_store(store)
+    return {
+        'ok': True,
+        'clients': touched_clients,
+        'opportunities': touched_opps,
+        'activity': activity,
+        'dashboard': _dashboard(store),
+        'pipeline': _pipeline_summary(store)
     }
 
 @app.post('/api/intel/client')

@@ -208,14 +208,14 @@ textarea.inp{min-height:140px;resize:vertical;line-height:1.7;}
 
     <!-- KPI -->
     <div class="kpi">
-      <div class="kc"><div class="kl">本月销售额</div><div class="kv">¥2.85M</div><div class="ks up">▲ 18.2%</div></div>
-      <div class="kc"><div class="kl">本月拜访</div><div class="kv">42 次</div><div class="ks up">▲ 日均 2.1</div></div>
-      <div class="kc"><div class="kl">方案转化</div><div class="kv">32.5%</div><div class="ks up">▲ 4.1%</div></div>
-      <div class="kc"><div class="kl">AI 采纳率</div><div class="kv">86%</div><div class="ks up">▲ 方案使用</div></div>
+      <div class="kc"><div class="kl">客户资产</div><div class="kv" id="kpi-clients">—</div><div class="ks up">已沉淀客户</div></div>
+      <div class="kc"><div class="kl">进行中商机</div><div class="kv" id="kpi-opps">—</div><div class="ks up">Pipeline 活跃</div></div>
+      <div class="kc"><div class="kl">未完成任务</div><div class="kv" id="kpi-tasks">—</div><div class="ks up">今日优先推进</div></div>
+      <div class="kc"><div class="kl">商机金额</div><div class="kv" id="kpi-amount">—</div><div class="ks up">未成交总额</div></div>
     </div>
 
     <!-- Reminders -->
-    <div class="cd"><div class="cd-h">✅ 今日待办 <span style="font-size:11px;color:var(--muted);">本地提醒事项</span></div><div class="cd-b" id="rem-today"><p style="color:var(--muted);font-size:13px;">加载中…</p></div></div>
+    <div class="cd"><div class="cd-h">✅ 今日推进 <span style="font-size:11px;color:var(--muted);">SalesMate 任务 + 本地提醒事项</span></div><div class="cd-b" id="rem-today"><p style="color:var(--muted);font-size:13px;">加载中…</p></div></div>
   </div>
 
   <!-- ====== 2. Client Intel ====== -->
@@ -243,6 +243,7 @@ textarea.inp{min-height:140px;resize:vertical;line-height:1.7;}
           <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
             <button class="bot bot-p" onclick="saveNote()">💾 保存到 IMA</button>
             <button class="bot bot-o" onclick="extractNote()">🤖 AI 提取待办</button>
+            <button class="bot bot-o hidden" id="ingest-note-btn" onclick="ingestNote()">沉淀到工作台</button>
             <button class="bot bot-g" onclick="loadImaNotes()">📋 加载 IMA 笔记</button>
           </div>
         </div>
@@ -258,13 +259,7 @@ textarea.inp{min-height:140px;resize:vertical;line-height:1.7;}
   <!-- ====== 4. Pipeline ====== -->
   <div class="view hidden" id="v-pipeline">
     <div class="ph"><div><h1>商机 Pipeline</h1><p><span class="dot-live"></span>2 个商机今日有更新</p></div></div>
-    <div class="pipe">
-      <div class="pl"><div class="pl-h">新线索 <span style="color:var(--pri)">12</span></div><div class="pi"><div class="pn">某智能制造集团</div><div class="pc">工业自动化</div><div class="pa">¥580K</div><span class="tg tg-new">3天前</span></div><div class="pi"><div class="pn">华东医药</div><div class="pc">制药</div><div class="pa">¥320K</div><span class="tg tg-new">新</span></div></div>
-      <div class="pl"><div class="pl-h">需求确认 <span style="color:var(--pri)">8</span></div><div class="pi"><div class="pn">中联重科</div><div class="pc">工程机械</div><div class="pa">¥1.2M</div><span class="tg tg-hot">今日跟进</span></div></div>
-      <div class="pl"><div class="pl-h">方案提交 <span style="color:var(--pri)">6</span></div><div class="pi"><div class="pn">宁德时代</div><div class="pc">新能源</div><div class="pa">¥1.5M</div><span class="tg tg-hot">下周讲标</span></div></div>
-      <div class="pl"><div class="pl-h">谈判 <span style="color:var(--pri)">4</span></div><div class="pi"><div class="pn">某国有银行</div><div class="pc">金融</div><div class="pa">¥2.1M</div><span class="tg tg-hot">本周签约</span></div></div>
-      <div class="pl" style="border-color:rgba(45,214,118,0.2)"><div class="pl-h">成交 <span style="color:var(--green)">3</span></div><div class="pi"><div class="pn">万向集团</div><div class="pc">汽车</div><div class="pa" style="color:var(--teal)">¥960K</div><span class="tg tg-done">已回款</span></div></div>
-    </div>
+    <div class="pipe" id="pipeline-board"><p style="color:var(--muted);font-size:13px;">加载中…</p></div>
   </div>
 
   <!-- ====== 5. Roleplay ====== -->
@@ -316,6 +311,7 @@ textarea.inp{min-height:140px;resize:vertical;line-height:1.7;}
 <script>
 const API = '';
 let rpSid = '';
+let lastExtraction = null;
 
 async function api(path, opts={}) {
   const r = await fetch(API + path, {
@@ -333,6 +329,17 @@ function toast(msg, ok=true) {
   setTimeout(() => t.classList.remove('toast-show'), 2500);
 }
 
+function esc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
+}
+
+function fmtMoney(n) {
+  const v = Number(n || 0);
+  if (v >= 1000000) return '¥' + (v / 1000000).toFixed(1) + 'M';
+  if (v >= 1000) return '¥' + Math.round(v / 1000) + 'K';
+  return '¥' + v;
+}
+
 function go(name) {
   document.querySelectorAll('.view').forEach(v => v.classList.add('hidden'));
   document.getElementById('v-'+name).classList.remove('hidden');
@@ -345,27 +352,81 @@ function go(name) {
 // ─── Dashboard Init ───
 (async function init() {
   try {
-    const [brief, cal, rem] = await Promise.all([
-      api('/api/daily-brief').catch(() => ({brief:'AI 不可用'})),
-      api('/api/calendar/today').catch(() => ({events:[]})),
-      api('/api/reminders').catch(() => ({reminders:[]}))
-    ]);
+    const workspace = await api('/api/workspace').catch(() => null);
+    if (workspace) {
+      renderWorkspace(workspace);
+      renderTasks(workspace.dashboard.tasks || [], []);
+    }
+    const remP = api('/api/reminders').catch(() => ({reminders:[]}));
+    const calP = api('/api/calendar/today').catch(() => ({events:[]}));
+    const briefP = api('/api/daily-brief').catch(() => ({brief:'AI 不可用'}));
+
+    const [cal, rem] = await Promise.all([calP, remP]);
+    renderTasks(workspace?.dashboard?.tasks || [], rem.reminders || []);
+
+    const brief = await briefP;
     document.getElementById('brief-text').textContent = brief.brief || '今日无特别简报';
-    document.getElementById('daily-brief').innerHTML = brief.brief ? `<p style="font-size:15px;line-height:1.7;">${brief.brief}</p>` : '<p style="color:var(--muted);">AI 服务未连接</p>';
+    document.getElementById('daily-brief').innerHTML = brief.brief ? `<p style="font-size:15px;line-height:1.7;">${esc(brief.brief)}</p>` : '<p style="color:var(--muted);">AI 服务未连接</p>';
 
     if (cal.events && cal.events.length) {
       document.getElementById('cal-today').innerHTML = cal.events.slice(0,5).map((e,i) =>
-        `<div class="sch"><div class="sch-t">${e.date.slice(-5)}</div><div class="sch-d d${(i%4)+1}"></div><div class="sch-c"><div class="st">${e.title}</div>${e.location?`<div class="sd">${e.location}</div>`:''}</div></div>`
+        `<div class="sch"><div class="sch-t">${esc(e.date.slice(-5))}</div><div class="sch-d d${(i%4)+1}"></div><div class="sch-c"><div class="st">${esc(e.title)}</div>${e.location?`<div class="sd">${esc(e.location)}</div>`:''}</div></div>`
       ).join('');
     } else document.getElementById('cal-today').innerHTML = '<p style="color:var(--muted);text-align:center;padding:16px 0;">今日无日程</p>';
 
-    if (rem.reminders && rem.reminders.length) {
-      document.getElementById('rem-today').innerHTML = rem.reminders.map(r =>
-        `<div class="sch"><div class="sch-d d1"></div><div class="sch-c"><div class="st">${r.title}</div>${r.list?`<div class="sd">${r.list}</div>`:''}</div></div>`
-      ).join('');
-    } else document.getElementById('rem-today').innerHTML = '<p style="color:var(--muted);text-align:center;padding:12px 0;font-size:12px;">提醒事项需系统授权<br><span style="font-size:11px;">请打开「系统设置 → 隐私与安全性 → 提醒事项」允许 Terminal</span></p>';
   } catch(e) { console.error('init error:', e); }
 })();
+
+async function refreshWorkspace() {
+  const workspace = await api('/api/workspace');
+  renderWorkspace(workspace);
+  renderTasks(workspace.dashboard.tasks || [], []);
+}
+
+function renderWorkspace(workspace) {
+  const m = workspace.dashboard.metrics;
+  document.getElementById('kpi-clients').textContent = m.clients;
+  document.getElementById('kpi-opps').textContent = m.open_opportunities;
+  document.getElementById('kpi-tasks').textContent = m.open_tasks;
+  document.getElementById('kpi-amount').textContent = fmtMoney(m.pipeline_amount);
+  renderPipeline(workspace.pipeline || []);
+}
+
+function renderTasks(tasks, reminders) {
+  const localTasks = tasks.map(t =>
+    `<div class="sch"><button class="bot bot-g" style="padding:0 6px;" onclick="completeTask('${esc(t.id)}')">✓</button><div class="sch-d ${t.priority==='高'?'d3':'d1'}"></div><div class="sch-c"><div class="st">${esc(t.title)}</div><div class="sd">${esc(t.due || '待定')} · SalesMate</div></div></div>`
+  );
+  const reminderTasks = reminders.map(r =>
+    `<div class="sch"><div class="sch-d d2"></div><div class="sch-c"><div class="st">${esc(r.title)}</div>${r.list?`<div class="sd">${esc(r.list)} · 本地提醒</div>`:''}</div></div>`
+  );
+  const html = [...localTasks, ...reminderTasks].join('');
+  document.getElementById('rem-today').innerHTML = html || '<p style="color:var(--muted);text-align:center;padding:12px 0;font-size:12px;">暂无推进任务。可以从「笔记 & 日程」提取并沉淀下一步动作。</p>';
+}
+
+function renderPipeline(pipeline) {
+  const board = document.getElementById('pipeline-board');
+  board.innerHTML = pipeline.map(stage => `
+    <div class="pl">
+      <div class="pl-h">${esc(stage.stage)} <span style="color:var(--pri)">${stage.count}</span></div>
+      ${(stage.items || []).map(opp => `
+        <div class="pi">
+          <div class="pn">${esc(opp.client_name)}</div>
+          <div class="pc">${esc(opp.next_action || '待补充下一步')}</div>
+          <div class="pa">${fmtMoney(opp.amount)}</div>
+          <span class="tg ${opp.risk ? 'tg-hot' : 'tg-new'}">${esc(opp.next_due || opp.risk || '待跟进')}</span>
+        </div>
+      `).join('') || '<p style="color:var(--muted);font-size:12px;padding:8px;">暂无商机</p>'}
+    </div>
+  `).join('');
+}
+
+async function completeTask(id) {
+  try {
+    await api('/api/tasks/'+id+'/complete', {method:'POST', body:{done:true}});
+    toast('已完成任务');
+    await refreshWorkspace();
+  } catch(e) { toast('完成失败: '+e.message, false); }
+}
 
 async function doneReminder(id, btn) {
   try { await api('/api/reminders/'+id+'/complete', {method:'POST'}); btn.closest('.sch').style.opacity='0.4'; btn.remove(); toast('已完成'); }
@@ -380,10 +441,10 @@ async function doIntel() {
   cells.forEach(c => c.innerHTML = '<p style="color:var(--muted);text-align:center;padding:20px;">🤖 AI 分析中…</p>');
   try {
     const r = await api('/api/intel/client', {method:'POST', body:{query:q}});
-    cells[0].innerHTML = `<p style="font-size:13px;line-height:1.8;">${r.overview||'—'}</p>`;
-    cells[1].innerHTML = (r.decision_chain||[]).map(d => `<p style="font-size:13px;margin-bottom:6px;"><strong>${d.role}</strong> — ${d.concern} <span style="color:var(--muted);">[${d.power}]</span></p>`).join('');
-    cells[2].innerHTML = (r.entry_points||r.pain_points||[]).map((e,i) => `<p style="font-size:13px;margin-bottom:4px;">${i+1}. ${typeof e==='string'?e:e}</p>`).join('');
-    cells[3].innerHTML = `<p style="font-size:13px;line-height:1.8;color:var(--dim);">${r.suggested_script||'—'}</p>`;
+    cells[0].innerHTML = `<p style="font-size:13px;line-height:1.8;">${esc(r.overview||'—')}</p>`;
+    cells[1].innerHTML = (r.decision_chain||[]).map(d => `<p style="font-size:13px;margin-bottom:6px;"><strong>${esc(d.role)}</strong> — ${esc(d.concern)} <span style="color:var(--muted);">[${esc(d.power)}]</span></p>`).join('');
+    cells[2].innerHTML = (r.entry_points||r.pain_points||[]).map((e,i) => `<p style="font-size:13px;margin-bottom:4px;">${i+1}. ${esc(typeof e==='string'?e:e)}</p>`).join('');
+    cells[3].innerHTML = `<p style="font-size:13px;line-height:1.8;color:var(--dim);">${esc(r.suggested_script||'—')}</p>`;
   } catch(e) { cells.forEach(c => c.innerHTML = `<p style="color:var(--red);">错误: ${e.message}</p>`); }
 }
 
@@ -403,7 +464,7 @@ async function loadImaNotes() {
     const r = await api('/api/ima/notes', {method:'POST', body:{action:'list'}});
     const notes = r.notes || [];
     document.getElementById('ima-notes-list').innerHTML = notes.length ?
-      notes.map(n => `<div style="padding:8px 0;border-bottom:1px solid var(--border);font-size:13px;cursor:pointer;" onclick="readImaNote('${n.note_id}')"><strong>${n.title}</strong><br><span style="font-size:11px;color:var(--muted);">${n.summary||'无摘要'} · ${new Date(n.modified).toLocaleDateString()}</span></div>`).join('') :
+      notes.map(n => `<div style="padding:8px 0;border-bottom:1px solid var(--border);font-size:13px;cursor:pointer;" onclick="readImaNote('${esc(n.note_id)}')"><strong>${esc(n.title)}</strong><br><span style="font-size:11px;color:var(--muted);">${esc(n.summary||'无摘要')} · ${new Date(n.modified).toLocaleDateString()}</span></div>`).join('') :
       '<p style="color:var(--muted);text-align:center;">暂无笔记</p>';
   } catch(e) { toast('加载失败: '+e.message, false); }
 }
@@ -420,31 +481,45 @@ async function extractNote() {
   const content = document.getElementById('note-content').value.trim();
   if (!content) return toast('请先输入笔记内容', false);
   document.getElementById('note-extract').innerHTML = '<p style="color:var(--teal);text-align:center;padding:20px;">🤖 AI 分析中…</p>';
+  document.getElementById('ingest-note-btn').classList.add('hidden');
   try {
     const r = await api('/api/notes/extract', {method:'POST', body:{content}});
+    lastExtraction = {content, extraction: r};
     let html = '';
     if (r.todos && r.todos.length) {
       html += '<p style="color:var(--teal);font-weight:600;margin-bottom:8px;">📌 待办事项</p>';
-      r.todos.forEach(t => { html += `<p style="font-size:12px;margin:4px 0;">${t.priority==='高'?'🔴':'🟡'} ${t.task} <span style="color:var(--muted);">— ${t.due||'待定'}</span></p>`; });
+      r.todos.forEach(t => { html += `<p style="font-size:12px;margin:4px 0;">${t.priority==='高'?'🔴':'🟡'} ${esc(t.task)} <span style="color:var(--muted);">— ${esc(t.due||'待定')}</span></p>`; });
     }
     if (r.clients && r.clients.length) {
       html += '<p style="color:var(--pri);font-weight:600;margin:10px 0 8px;">👤 客户信息</p>';
-      r.clients.forEach(c => { html += `<p style="font-size:12px;margin:4px 0;">• <strong>${c.name}</strong>: ${c.key_info||''}</p>`; if(c.company_intro) html += `<p style="font-size:11px;color:var(--muted);margin:2px 0 10px 14px;line-height:1.5;">📌 ${c.company_intro}</p>`; });
+      r.clients.forEach(c => { html += `<p style="font-size:12px;margin:4px 0;">• <strong>${esc(c.name)}</strong>: ${esc(c.key_info||'')}</p>`; if(c.company_intro) html += `<p style="font-size:11px;color:var(--muted);margin:2px 0 10px 14px;line-height:1.5;">📌 ${esc(c.company_intro)}</p>`; });
     }
     if (r.risks && r.risks.length) {
       html += '<p style="color:var(--red);font-weight:600;margin:10px 0 8px;">⚠️ 风险提醒</p>';
-      r.risks.forEach(rk => { html += `<p style="font-size:12px;margin:4px 0;">• ${rk.item} <span style="color:var(--muted);">[${rk.severity}]</span></p>`; });
+      r.risks.forEach(rk => { html += `<p style="font-size:12px;margin:4px 0;">• ${esc(rk.item)} <span style="color:var(--muted);">[${esc(rk.severity)}]</span></p>`; });
     }
-    if (r.summary) html += `<p style="margin-top:10px;color:var(--dim);font-size:12px;">💬 ${r.summary}</p>`;
+    if (r.summary) html += `<p style="margin-top:10px;color:var(--dim);font-size:12px;">💬 ${esc(r.summary)}</p>`;
     document.getElementById('note-extract').innerHTML = html || '<p style="color:var(--muted);">未能提取有效信息</p>';
-  } catch(e) { document.getElementById('note-extract').innerHTML = `<p style="color:var(--red);">错误: ${e.message}</p>`; }
+    document.getElementById('ingest-note-btn').classList.remove('hidden');
+  } catch(e) { document.getElementById('note-extract').innerHTML = `<p style="color:var(--red);">错误: ${esc(e.message)}</p>`; }
+}
+
+async function ingestNote() {
+  if (!lastExtraction) return toast('请先提取笔记', false);
+  try {
+    const r = await api('/api/notes/ingest', {method:'POST', body:lastExtraction});
+    renderWorkspace({dashboard:r.dashboard, pipeline:r.pipeline});
+    renderTasks(r.dashboard.tasks || [], []);
+    document.getElementById('ingest-note-btn').classList.add('hidden');
+    toast('已沉淀为客户、商机和任务');
+  } catch(e) { toast('沉淀失败: '+e.message, false); }
 }
 
 // ─── Calendar ───
 (async function loadCal() {
   try { const r = await api('/api/calendar/today'); if (r.events) {
     document.getElementById('cal-week').innerHTML = r.events.slice(0,7).map((e,i) =>
-      `<div class="sch"><div class="sch-t">${e.date.slice(-5)}</div><div class="sch-d d${(i%4)+1}"></div><div class="sch-c"><div class="st">${e.title}</div>${e.location?`<div class="sd">📍 ${e.location}</div>`:''}</div></div>`
+      `<div class="sch"><div class="sch-t">${esc(e.date.slice(-5))}</div><div class="sch-d d${(i%4)+1}"></div><div class="sch-c"><div class="st">${esc(e.title)}</div>${e.location?`<div class="sd">📍 ${esc(e.location)}</div>`:''}</div></div>`
     ).join('') || '<p style="color:var(--muted);text-align:center;">本周无日程</p>';
   }} catch(e) {}
 })();
@@ -455,7 +530,7 @@ async function startRP() {
     const sc = document.getElementById('rp-scenario').value;
     const r = await api('/api/roleplay/start', {method:'POST', body:{scenario: sc}});
     rpSid = r.session_id;
-    document.getElementById('rp-chat').innerHTML = `<div class="msg m-ai"><div class="m-av">🤖</div><div class="m-txt">${r.opening}</div></div>`;
+    document.getElementById('rp-chat').innerHTML = `<div class="msg m-ai"><div class="m-av">🤖</div><div class="m-txt">${esc(r.opening)}</div></div>`;
     document.getElementById('rp-status').innerHTML = '<span style="color:var(--teal);">● 对话中</span>';
     document.getElementById('rp-score-box').style.display = 'none';
   } catch(e) { toast('启动失败: '+e.message, false); }
@@ -467,7 +542,7 @@ async function sendRP() {
   if (!msg) return;
   document.getElementById('rp-msg').value = '';
   const chat = document.getElementById('rp-chat');
-  chat.innerHTML += `<div class="msg m-user"><div class="m-av">👤</div><div class="m-txt">${msg}</div></div>`;
+  chat.innerHTML += `<div class="msg m-user"><div class="m-av">👤</div><div class="m-txt">${esc(msg)}</div></div>`;
   chat.innerHTML += '<div class="msg m-ai"><div class="m-av">🤖</div><div class="m-txt">思考中…</div></div>';
   chat.scrollTop = chat.scrollHeight;
   try {
