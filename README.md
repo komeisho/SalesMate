@@ -22,6 +22,15 @@ The first upgrade turns the prototype into a small sales loop:
 
 Calendar and Reminders integrations now return structured status messages from `/api/integrations/status` and feature APIs, so the UI can degrade gracefully when macOS privacy permissions are missing.
 
+## V0.3 Direction
+
+V0.3 keeps the local JSON store and focuses on demo completeness:
+
+1. Create and edit clients from the client war room.
+2. Create opportunities for existing clients.
+3. Archive opportunities as won or lost from the battlecard.
+4. Keep lost opportunities out of the main Pipeline while retaining them in client history and review metrics.
+
 Runtime workspace data is stored in `data/salesmate.json` and is intentionally ignored by Git.
 
 ## Run Locally

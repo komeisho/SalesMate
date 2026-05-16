@@ -127,6 +127,8 @@ body{font-family:"Noto Sans SC",-apple-system,"PingFang SC",sans-serif;backgroun
 .client-card .cm{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;font-size:11px;color:var(--muted);}
 .empty-state{color:var(--muted);text-align:center;padding:18px 0;font-size:12px;line-height:1.6;}
 .integration-note{margin-top:10px;padding:9px 10px;border:1px solid var(--border);border-radius:var(--rxs);font-size:12px;color:var(--muted);line-height:1.5;background:rgba(255,255,255,0.014);}
+.inline-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;}
+.compact-form{display:grid;gap:10px;}
 
 /* Bot */
 .bot{display:inline-flex;align-items:center;gap:7px;padding:10px 20px;border:none;border-radius:var(--rxs);font-size:13px;font-weight:600;cursor:pointer;transition:all var(--ease);font-family:inherit;}
@@ -253,6 +255,28 @@ textarea.inp{min-height:140px;resize:vertical;line-height:1.7;}
   <!-- ====== 2. Client Intel ====== -->
   <div class="view hidden" id="v-intel">
     <div class="ph"><div><h1>客户作战室</h1><p>沉淀客户资产，结合 AI 情报和 Pipeline 上下文推进下一步</p></div></div>
+    <div class="gr2" style="margin-bottom:16px;">
+      <div class="cd"><div class="cd-h">新增 / 编辑客户</div><div class="cd-b compact-form">
+        <input class="inp" id="client-name" placeholder="客户名称">
+        <input class="inp" id="client-industry" placeholder="行业">
+        <textarea class="inp" id="client-summary" style="min-height:82px;" placeholder="客户摘要、背景或当前判断"></textarea>
+        <div class="inline-actions">
+          <button class="bot bot-p" onclick="saveClient()">保存客户</button>
+          <button class="bot bot-o" onclick="resetClientForm()">清空</button>
+        </div>
+      </div></div>
+      <div class="cd"><div class="cd-h">新增商机</div><div class="cd-b compact-form">
+        <select class="inp" id="new-opp-client"></select>
+        <div class="gr2" style="gap:8px;">
+          <select class="inp" id="new-opp-stage"><option>新线索</option><option>需求确认</option><option>方案提交</option><option>谈判</option><option>成交</option></select>
+          <input class="inp" id="new-opp-amount" type="number" min="0" step="1000" placeholder="金额">
+        </div>
+        <input class="inp" id="new-opp-next-action" placeholder="下一步动作">
+        <input class="inp" id="new-opp-next-due" placeholder="截止时间">
+        <input class="inp" id="new-opp-risk" placeholder="风险">
+        <button class="bot bot-p" onclick="createOpportunity()">创建商机</button>
+      </div></div>
+    </div>
     <div class="gr2" style="margin-bottom:16px;">
       <div class="cd"><div class="cd-h">客户资产 <span id="client-count" style="font-size:11px;color:var(--muted);">加载中…</span></div><div class="cd-b"><div class="client-list" id="client-list"><p class="empty-state">加载客户中…</p></div></div></div>
       <div class="cd"><div class="cd-h">客户详情</div><div class="cd-b" id="client-detail-panel"><p class="empty-state">选择左侧客户，查看商机、任务和最近跟进</p></div></div>
@@ -381,6 +405,8 @@ textarea.inp{min-height:140px;resize:vertical;line-height:1.7;}
   </div>
   <div class="drawer-actions">
     <button class="bot bot-p" onclick="saveOpportunity()">保存商机</button>
+    <button class="bot bot-o" onclick="archiveOpportunity('成交')">标记成交</button>
+    <button class="bot bot-o" onclick="archiveOpportunity('丢单')">标记丢单</button>
     <button class="bot bot-o" onclick="closeOppDrawer()">取消</button>
   </div>
   <div class="context-block">
@@ -430,6 +456,8 @@ let lastExtraction = null;
 let currentWorkspace = null;
 let activeOppId = '';
 let activeClientId = '';
+let editingClientId = '';
+let selectedClientId = '';
 let lastReminderResult = {status:'ok', reminders:[]};
 let lastCalendarResult = {status:'ok', events:[]};
 
@@ -513,6 +541,7 @@ function renderWorkspace(workspace) {
   document.getElementById('pipeline-badge').textContent = m.open_opportunities;
   renderPipeline(workspace.pipeline || []);
   renderClients(workspace.clients || []);
+  renderOpportunityClientOptions(workspace.clients || []);
   renderReview(workspace);
 }
 
@@ -586,7 +615,73 @@ function renderClients(clients) {
   }).join('') || '<p class="empty-state">暂无客户。可以从销售笔记中提取并沉淀客户资产。</p>';
 }
 
+function renderOpportunityClientOptions(clients) {
+  const el = document.getElementById('new-opp-client');
+  if (!el) return;
+  const current = el.value;
+  el.innerHTML = clients.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
+  if (current && clients.some(c => c.id === current)) el.value = current;
+}
+
+function resetClientForm() {
+  editingClientId = '';
+  document.getElementById('client-name').value = '';
+  document.getElementById('client-industry').value = '';
+  document.getElementById('client-summary').value = '';
+}
+
+function editClient(clientId) {
+  const c = (currentWorkspace?.clients || []).find(client => client.id === clientId);
+  if (!c) return toast('未找到客户', false);
+  editingClientId = clientId;
+  document.getElementById('client-name').value = c.name || '';
+  document.getElementById('client-industry').value = c.industry || '';
+  document.getElementById('client-summary').value = c.summary || '';
+}
+
+async function saveClient() {
+  const body = {
+    name: document.getElementById('client-name').value.trim(),
+    industry: document.getElementById('client-industry').value.trim(),
+    summary: document.getElementById('client-summary').value.trim()
+  };
+  if (!body.name) return toast('请输入客户名称', false);
+  try {
+    const path = editingClientId ? '/api/clients/'+editingClientId : '/api/clients';
+    const r = await api(path, {method:'POST', body});
+    applyWorkspaceResponse(r);
+    selectedClientId = r.client?.id || editingClientId || selectedClientId;
+    resetClientForm();
+    if (selectedClientId) await selectClient(selectedClientId);
+    toast('客户已保存');
+  } catch(e) { toast('保存客户失败: '+e.message, false); }
+}
+
+async function createOpportunity() {
+  const body = {
+    client_id: document.getElementById('new-opp-client').value,
+    stage: document.getElementById('new-opp-stage').value,
+    amount: Number(document.getElementById('new-opp-amount').value || 0),
+    next_action: document.getElementById('new-opp-next-action').value.trim(),
+    next_due: document.getElementById('new-opp-next-due').value.trim(),
+    risk: document.getElementById('new-opp-risk').value.trim()
+  };
+  if (!body.client_id) return toast('请先选择客户', false);
+  try {
+    const r = await api('/api/opportunities', {method:'POST', body});
+    applyWorkspaceResponse(r);
+    selectedClientId = body.client_id;
+    document.getElementById('new-opp-amount').value = '';
+    document.getElementById('new-opp-next-action').value = '';
+    document.getElementById('new-opp-next-due').value = '';
+    document.getElementById('new-opp-risk').value = '';
+    await selectClient(body.client_id);
+    toast('商机已创建');
+  } catch(e) { toast('创建商机失败: '+e.message, false); }
+}
+
 async function selectClient(clientId) {
+  selectedClientId = clientId;
   const panel = document.getElementById('client-detail-panel');
   panel.innerHTML = '<p class="empty-state">加载客户详情中…</p>';
   try {
@@ -602,7 +697,12 @@ async function selectClient(clientId) {
       ${b.risk ? `<div class="context-line">风险：${esc(b.risk)}</div>` : ''}
       <div class="drawer-actions">
         ${opp ? `<button class="bot bot-p" onclick="openOppDrawer('${esc(opp.id)}','${esc(clientId)}')">打开商机作战卡</button>` : ''}
+        <button class="bot bot-o" onclick="editClient('${esc(clientId)}')">编辑客户</button>
         <button class="bot bot-o" onclick="analyzeClient('${esc(clientId)}')">AI 分析</button>
+      </div>
+      <div class="context-block" style="margin-bottom:0;">
+        <h3>关联商机</h3>
+        ${(detail.opportunities || []).map(o => `<div class="mini-item"><div class="mini-title">${esc(o.stage)} · ${fmtMoney(o.amount)}</div><div>${esc(o.next_action || o.archive_reason || '暂无下一步')}</div><div style="font-size:11px;color:var(--muted);margin-top:4px;">${esc(o.archived_at ? '归档于 '+o.archived_at.replace('T',' ') : '更新于 '+(o.updated_at || '').replace('T',' '))}</div></div>`).join('') || '<div class="context-line">暂无关联商机</div>'}
       </div>
       <div class="context-block" style="margin-bottom:0;">
         <h3>最近跟进</h3>
@@ -685,6 +785,19 @@ function applyWorkspaceResponse(payload) {
     renderTasks(payload.workspace.dashboard.tasks || [], lastReminderResult);
   }
   if (payload?.client_detail) renderClientContext(payload.client_detail);
+}
+
+async function archiveOpportunity(outcome) {
+  if (!activeOppId) return;
+  const clientId = activeClientId;
+  const reason = document.getElementById('opp-risk').value.trim() || document.getElementById('opp-next-action').value.trim();
+  try {
+    const r = await api('/api/opportunities/'+activeOppId+'/archive', {method:'POST', body:{outcome, reason}});
+    applyWorkspaceResponse(r);
+    toast(outcome === '成交' ? '商机已成交' : '商机已归档为丢单');
+    closeOppDrawer();
+    if (clientId || r.opportunity?.client_id) await selectClient(clientId || r.opportunity.client_id);
+  } catch(e) { toast('归档失败: '+e.message, false); }
 }
 
 async function addActivity() {

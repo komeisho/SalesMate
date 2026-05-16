@@ -25,6 +25,7 @@ app.add_middleware(CORSMiddleware, allow_origins=['*'], allow_methods=['*'], all
 
 # ─── Local sales workspace ───────────────────────────────
 PIPELINE_STAGES = ['新线索', '需求确认', '方案提交', '谈判', '成交']
+ARCHIVE_STAGES = ['成交', '丢单']
 
 def _now_iso() -> str:
     return datetime.now().replace(microsecond=0).isoformat()
@@ -87,14 +88,14 @@ def _find_client(store: dict, name: str) -> Optional[dict]:
 
 def _find_open_opportunity(store: dict, client_id: str) -> Optional[dict]:
     for opp in store['opportunities']:
-        if opp.get('client_id') == client_id and opp.get('stage') != '成交':
+        if opp.get('client_id') == client_id and opp.get('stage') not in ARCHIVE_STAGES:
             return opp
     return None
 
 def _pipeline_summary(store: dict) -> list:
     stages = []
     for stage in PIPELINE_STAGES:
-        items = [o for o in store['opportunities'] if o.get('stage') == stage]
+        items = [o for o in store['opportunities'] if o.get('stage') == stage and not o.get('archived')]
         total = sum(int(o.get('amount') or 0) for o in items)
         stages.append({'stage': stage, 'count': len(items), 'total': total, 'items': items})
     return stages
@@ -102,19 +103,22 @@ def _pipeline_summary(store: dict) -> list:
 def _dashboard(store: dict) -> dict:
     open_tasks = [t for t in store['tasks'] if not t.get('done')]
     hot_opps = sorted(
-        [o for o in store['opportunities'] if o.get('stage') != '成交'],
+        [o for o in store['opportunities'] if o.get('stage') not in ARCHIVE_STAGES and not o.get('archived')],
         key=lambda o: o.get('updated_at', ''),
         reverse=True
     )[:5]
-    open_pipeline = [o for o in store['opportunities'] if o.get('stage') != '成交']
+    open_pipeline = [o for o in store['opportunities'] if o.get('stage') not in ARCHIVE_STAGES and not o.get('archived')]
     won_pipeline = [o for o in store['opportunities'] if o.get('stage') == '成交']
+    lost_pipeline = [o for o in store['opportunities'] if o.get('stage') == '丢单']
     return {
         'metrics': {
             'clients': len(store['clients']),
             'open_opportunities': len(open_pipeline),
             'open_tasks': len(open_tasks),
             'pipeline_amount': sum(int(o.get('amount') or 0) for o in open_pipeline),
-            'won_amount': sum(int(o.get('amount') or 0) for o in won_pipeline)
+            'won_amount': sum(int(o.get('amount') or 0) for o in won_pipeline),
+            'lost_amount': sum(int(o.get('amount') or 0) for o in lost_pipeline),
+            'lost_opportunities': len(lost_pipeline)
         },
         'tasks': open_tasks[:8],
         'hot_opportunities': hot_opps
@@ -153,8 +157,8 @@ def _client_detail(store: dict, client_id: str) -> dict:
         'tasks': tasks[:12],
         'brief': {
             'open_tasks': len(open_tasks),
-            'open_opportunities': len([o for o in opportunities if o.get('stage') != '成交']),
-            'pipeline_amount': sum(int(o.get('amount') or 0) for o in opportunities if o.get('stage') != '成交'),
+            'open_opportunities': len([o for o in opportunities if o.get('stage') not in ARCHIVE_STAGES and not o.get('archived')]),
+            'pipeline_amount': sum(int(o.get('amount') or 0) for o in opportunities if o.get('stage') not in ARCHIVE_STAGES and not o.get('archived')),
             'latest_activity': activities[0] if activities else None,
             'next_action': next_actions[0] if next_actions else '',
             'risk': risks[0] if risks else ''
@@ -332,6 +336,23 @@ class OpportunityUpdateReq(BaseModel):
     next_due: str = ''
     risk: str = ''
 
+class ClientUpsertReq(BaseModel):
+    name: str
+    industry: str = ''
+    summary: str = ''
+
+class OpportunityCreateReq(BaseModel):
+    client_id: str
+    stage: str = '新线索'
+    amount: Optional[int] = 0
+    next_action: str = ''
+    next_due: str = ''
+    risk: str = ''
+
+class OpportunityArchiveReq(BaseModel):
+    outcome: str
+    reason: str = ''
+
 class ActivityCreateReq(BaseModel):
     client_id: str
     opportunity_id: str = ''
@@ -383,6 +404,53 @@ async def pipeline():
 async def client_detail(client_id: str):
     store = _load_store()
     return _client_detail(store, client_id)
+
+@app.post('/api/clients')
+async def create_client(req: ClientUpsertReq):
+    store = _load_store()
+    name = req.name.strip()
+    if not name:
+        raise HTTPException(400, 'Client name is required')
+    existing = _find_client(store, name)
+    if existing:
+        raise HTTPException(409, 'Client already exists')
+    ts = _now_iso()
+    client = {
+        'id': _slug('cli'),
+        'name': name,
+        'industry': req.industry.strip(),
+        'summary': req.summary.strip(),
+        'created_at': ts,
+        'updated_at': ts
+    }
+    store['clients'].append(client)
+    _save_store(store)
+    return {'ok': True, 'client': client, 'workspace': _workspace_payload(store), 'client_detail': _client_detail(store, client['id'])}
+
+@app.post('/api/clients/{client_id}')
+async def update_client(client_id: str, req: ClientUpsertReq):
+    store = _load_store()
+    client = _find_client_by_id(store, client_id)
+    if not client:
+        raise HTTPException(404, 'Client not found')
+    name = req.name.strip()
+    if not name:
+        raise HTTPException(400, 'Client name is required')
+    duplicate = next((c for c in store['clients'] if c.get('name') == name and c.get('id') != client_id), None)
+    if duplicate:
+        raise HTTPException(409, 'Client name already exists')
+    client['name'] = name
+    client['industry'] = req.industry.strip()
+    client['summary'] = req.summary.strip()
+    client['updated_at'] = _now_iso()
+    for opp in store['opportunities']:
+        if opp.get('client_id') == client_id:
+            opp['client_name'] = name
+    for activity in store['activities']:
+        if activity.get('client_id') == client_id:
+            activity['client_name'] = name
+    _save_store(store)
+    return {'ok': True, 'client': client, 'workspace': _workspace_payload(store), 'client_detail': _client_detail(store, client_id)}
 
 @app.post('/api/tasks/{task_id}/complete')
 async def complete_task(task_id: str, req: TaskUpdateReq):
@@ -473,6 +541,62 @@ async def update_opportunity(opp_id: str, req: OpportunityUpdateReq):
             _save_store(store)
             return {'ok': True, 'opportunity': opp}
     raise HTTPException(404, 'Opportunity not found')
+
+@app.post('/api/opportunities')
+async def create_opportunity(req: OpportunityCreateReq):
+    store = _load_store()
+    client = _find_client_by_id(store, req.client_id)
+    if not client:
+        raise HTTPException(404, 'Client not found')
+    if req.stage not in PIPELINE_STAGES:
+        raise HTTPException(400, 'Invalid pipeline stage')
+    ts = _now_iso()
+    opp = {
+        'id': _slug('opp'),
+        'client_id': client['id'],
+        'client_name': client['name'],
+        'stage': req.stage,
+        'amount': max(0, int(req.amount or 0)),
+        'next_action': req.next_action.strip(),
+        'next_due': req.next_due.strip(),
+        'risk': req.risk.strip(),
+        'updated_at': ts
+    }
+    store['opportunities'].append(opp)
+    client['updated_at'] = ts
+    _save_store(store)
+    return {'ok': True, 'opportunity': opp, 'workspace': _workspace_payload(store), 'client_detail': _client_detail(store, client['id'])}
+
+@app.post('/api/opportunities/{opp_id}/archive')
+async def archive_opportunity(opp_id: str, req: OpportunityArchiveReq):
+    store = _load_store()
+    opp = _find_opportunity_by_id(store, opp_id)
+    if not opp:
+        raise HTTPException(404, 'Opportunity not found')
+    outcome = req.outcome.strip()
+    if outcome not in ARCHIVE_STAGES:
+        raise HTTPException(400, 'Outcome must be 成交 or 丢单')
+    ts = _now_iso()
+    opp['stage'] = outcome
+    opp['archived'] = outcome == '丢单'
+    opp['archive_reason'] = req.reason.strip()
+    opp['archived_at'] = ts
+    opp['updated_at'] = ts
+    client = _find_client_by_id(store, opp.get('client_id', ''))
+    if client:
+        client['updated_at'] = ts
+    if req.reason.strip():
+        store['activities'].append({
+            'id': _slug('act'),
+            'client_id': opp.get('client_id', ''),
+            'opportunity_id': opp['id'],
+            'client_name': opp.get('client_name', ''),
+            'summary': f'{outcome}归档',
+            'content': req.reason.strip(),
+            'created_at': ts
+        })
+    _save_store(store)
+    return {'ok': True, 'opportunity': opp, 'workspace': _workspace_payload(store), 'client_detail': _client_detail(store, opp.get('client_id', ''))}
 
 @app.post('/api/notes/ingest')
 async def ingest_note(req: IngestNoteReq):
