@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SalesMate — AI 销售作战平台</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=Noto+Sans+SC:wght@300;400;500;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #03030a; --surface: rgba(8,8,18,0.97); --card: rgba(11,11,22,0.9);
+  --border: rgba(255,255,255,0.06); --border-b: rgba(255,255,255,0.14);
+  --text: #d8ddf2; --muted: #5e607a; --dim: #8a8daa;
+  --pri: #6c63ff; --pri-g: rgba(108,99,255,0.2); --pri-bg: rgba(108,99,255,0.09);
+  --teal: #00cfb0; --teal-g: rgba(0,207,176,0.18); --teal-bg: rgba(0,207,176,0.08);
+  --amber: #ffaa33; --amber-bg: rgba(255,170,51,0.09);
+  --green: #2dd676; --green-bg: rgba(45,214,118,0.09);
+  --red: #ff5566; --red-bg: rgba(255,85,102,0.09);
+  --pink: #ff4da6; --r: 16px; --rs: 10px; --rxs: 6px;
+  --ease: 0.26s cubic-bezier(0.4,0,0.2,1);
+}
+[data-theme="light"] {
+  --bg: #f5f6fa; --surface: #fff; --card: #fff;
+  --border: rgba(0,0,0,0.06); --border-b: rgba(0,0,0,0.12);
+  --text: #1e293b; --muted: #64748b; --dim: #94a3b8;
+  --pri: #4f46e5; --pri-g: rgba(79,70,229,0.12); --pri-bg: rgba(79,70,229,0.06);
+  --teal: #0d9488; --teal-g: rgba(13,148,136,0.1); --teal-bg: rgba(13,148,136,0.05);
+  --amber: #d97706; --amber-bg: rgba(217,119,6,0.06);
+  --green: #16a34a; --green-bg: rgba(22,163,74,0.06);
+  --red: #dc2626; --red-bg: rgba(220,38,38,0.06);
+  --pink: #db2777;
+}
+[data-theme="light"] .bg-fx{background:none}
+[data-theme="light"] .grid-fx{background-image:linear-gradient(rgba(0,0,0,0.02) 1px,transparent 1px),linear-gradient(90deg,rgba(0,0,0,0.02) 1px,transparent 1px)}
+[data-theme="light"] .sb .logo{color:var(--text)}
+[data-theme="light"] .sb .ni.act{color:var(--pri)}
+[data-theme="light"] .chat .msg.m-user .m-txt{color:var(--text)}
+[data-theme="light"] .chat .msg.m-ai .m-txt{color:var(--text)}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{font-family:"Noto Sans SC",-apple-system,"PingFang SC",sans-serif;background:var(--bg);color:var(--text);display:flex;min-height:100vh;-webkit-font-smoothing:antialiased;overflow-x:hidden;}
+.bg-fx{position:fixed;inset:0;pointer-events:none;z-index:0;
+  background:radial-gradient(ellipse 55% 45% at 10% 15%,rgba(108,99,255,0.07) 0%,transparent 70%),
+             radial-gradient(ellipse 45% 38% at 90% 75%,rgba(0,207,176,0.05) 0%,transparent 70%),
+             radial-gradient(ellipse 60% 25% at 50% 100%,rgba(255,77,166,0.03) 0%,transparent 70%);}
+.grid-fx{position:fixed;inset:0;pointer-events:none;z-index:0;background-image:linear-gradient(rgba(255,255,255,0.015) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,0.015) 1px,transparent 1px);background-size:48px 48px;}
+
+/* Sidebar */
+.sb{width:220px;background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;position:fixed;top:0;left:0;bottom:0;z-index:10;backdrop-filter:blur(20px);}
+.sb .logo{padding:24px 20px 20px;font-family:Syne,sans-serif;font-size:21px;font-weight:800;color:#fff;}
+.sb .logo span{color:var(--pri);}
+.sb .nav{padding:0 10px;flex:1;}
+.sb .ni{display:flex;align-items:center;gap:10px;padding:10px 12px;margin:2px 0;color:var(--muted);font-size:13px;cursor:pointer;border-radius:var(--rxs);transition:all var(--ease);}
+.sb .ni:hover{color:var(--text);background:rgba(255,255,255,0.03);}
+.sb .ni.act{color:#fff;background:var(--pri-bg);}
+.sb .ni svg{width:18px;height:18px;opacity:.5;flex-shrink:0;}
+.sb .ni.act svg{opacity:1;color:var(--pri);}
+.sb .badge{margin-left:auto;background:var(--pri);color:#fff;font-size:10px;font-weight:600;padding:2px 7px;border-radius:8px;}
+.sb .ub{margin-top:auto;padding:16px 14px;border-top:1px solid var(--border);display:flex;align-items:center;gap:10px;}
+.sb .ub .av{width:32px;height:32px;border-radius:50%;background:linear-gradient(135deg,var(--pri),var(--pink));display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;color:#fff;}
+.sb .ub .n{font-size:13px;font-weight:500;color:var(--text);}
+.sb .ub .r{font-size:11px;color:var(--muted);}
+
+/* Main */
+.main{margin-left:220px;flex:1;padding:28px 30px;position:relative;z-index:1;min-width:0;}
+.ph{margin-bottom:24px;display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;}
+.ph h1{font-family:Syne,sans-serif;font-size:24px;font-weight:800;letter-spacing:-0.5px;}
+.ph p{font-size:13px;color:var(--muted);margin-top:4px;}
+
+/* Cards */
+.cd{background:var(--card);border:1px solid var(--border);border-radius:var(--r);backdrop-filter:blur(24px);margin-bottom:16px;}
+.cd-h{padding:16px 20px;border-bottom:1px solid var(--border);font-size:13px;font-weight:600;display:flex;justify-content:space-between;align-items:center;}
+.cd-b{padding:20px;}
+
+/* KPI */
+.kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:20px;}
+.kpi .kc{background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:18px 20px;}
+.kpi .kc .kl{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px;}
+.kpi .kc .kv{font-family:Syne,sans-serif;font-size:28px;font-weight:800;letter-spacing:-1px;}
+.kpi .kc .ks{font-size:11px;margin-top:4px;}
+.ks.up{color:var(--green);}
+
+/* Tags */
+.tg{display:inline-flex;align-items:center;gap:3px;font-size:10px;padding:3px 9px;border-radius:4px;font-weight:500;}
+.tg-hot{background:var(--red-bg);color:var(--red);}
+.tg-warm{background:var(--amber-bg);color:var(--amber);}
+.tg-new{background:var(--pri-bg);color:var(--pri);}
+.tg-done{background:var(--green-bg);color:var(--green);}
+
+/* Pipeline */
+.pipe{display:flex;gap:10px;overflow-x:auto;}
+.pl{flex:1;min-width:160px;background:rgba(255,255,255,0.015);border-radius:var(--rs);padding:12px 10px;border:1px solid var(--border);}
+.pl-h{font-size:11px;font-weight:600;color:var(--muted);margin-bottom:10px;display:flex;justify-content:space-between;}
+.pi{background:var(--card);border-radius:var(--rxs);padding:11px;margin-bottom:7px;border:1px solid var(--border);cursor:pointer;transition:all var(--ease);}
+.pi:hover{border-color:var(--border-b);transform:translateY(-1px);}
+.pi .pn{font-size:12px;font-weight:600;}
+.pi .pc{font-size:11px;color:var(--muted);}
+.pi .pa{font-family:Syne,sans-serif;font-size:13px;font-weight:700;color:var(--pri);margin-top:5px;}
+
+/* Bot */
+.bot{display:inline-flex;align-items:center;gap:7px;padding:10px 20px;border:none;border-radius:var(--rxs);font-size:13px;font-weight:600;cursor:pointer;transition:all var(--ease);font-family:inherit;}
+.bot-p{background:linear-gradient(135deg,var(--pri),#9b8bff);color:#fff;box-shadow:0 4px 14px var(--pri-g);}
+.bot-p:hover{transform:translateY(-1px);}
+.bot-o{background:transparent;color:var(--text);border:1px solid var(--border);}
+.bot-o:hover{border-color:var(--border-b);}
+.bot-g{background:transparent;color:var(--muted);}
+.bot-g:hover{color:var(--text);}
+
+/* Grid helpers */
+.gr2{display:grid;grid-template-columns:1fr 1fr;gap:16px;}
+.gr3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;}
+
+/* Inputs */
+.inp{width:100%;padding:11px 14px;background:transparent;border:1px solid var(--border);border-radius:var(--rxs);color:var(--text);font-size:13px;outline:none;font-family:inherit;}
+.inp:focus{border-color:var(--pri);}
+textarea.inp{min-height:140px;resize:vertical;line-height:1.7;}
+.inp::placeholder{color:var(--muted);}
+
+/* Schedule */
+.sch{display:flex;gap:12px;padding:10px 0;border-bottom:1px solid var(--border);align-items:flex-start;}
+.sch:last-child{border-bottom:none;}
+.sch-t{font-size:11px;color:var(--muted);width:44px;flex-shrink:0;text-align:right;padding-top:2px;}
+.sch-d{width:7px;height:7px;border-radius:50%;margin-top:4px;flex-shrink:0;}
+.sch-d.d1{background:var(--pri);} .sch-d.d2{background:var(--teal);}
+.sch-d.d3{background:var(--amber);} .sch-d.d4{background:var(--pink);}
+.sch-c{flex:1;min-width:0;}
+.sch-c .st{font-size:12px;font-weight:600;}
+.sch-c .sd{font-size:11px;color:var(--muted);margin-top:2px;}
+
+/* Theme toggle */
+.theme-toggle{position:fixed;top:20px;right:24px;z-index:20;display:flex;align-items:center;gap:8px;padding:6px 12px;background:var(--card);border:1px solid var(--border);border-radius:20px;cursor:pointer;font-size:13px;color:var(--text);transition:all var(--ease);backdrop-filter:blur(12px);}
+.theme-toggle:hover{border-color:var(--border-b)}
+.theme-toggle .toggle-icon{font-size:16px;transition:transform 0.4s ease}
+.theme-toggle:active .toggle-icon{transform:rotate(180deg)}
+
+/* Chat */
+.chat{max-height:400px;overflow-y:auto;padding:16px;}
+.chat .msg{margin-bottom:14px;display:flex;gap:10px;}
+.chat .msg .m-av{width:28px;height:28px;border-radius:50%;flex-shrink:0;font-size:14px;display:flex;align-items:center;justify-content:center;}
+.chat .msg.m-user .m-av{background:var(--pri-bg);}
+.chat .msg.m-ai .m-av{background:var(--teal-bg);}
+.chat .msg .m-txt{font-size:13px;line-height:1.7;padding:10px 14px;border-radius:var(--rxs);max-width:85%;}
+.chat .msg.m-user .m-txt{background:var(--pri-bg);margin-left:auto;}
+.chat .msg.m-ai .m-txt{background:var(--teal-bg);}
+
+/* Mind coach */
+.mind{background:linear-gradient(135deg,var(--pri-bg),var(--teal-bg));border:1px solid var(--border);border-radius:var(--r);padding:20px;}
+.mind .mh{font-size:13px;font-weight:600;color:var(--teal);margin-bottom:8px;}
+.mind .mq{font-size:17px;font-weight:600;line-height:1.5;margin-bottom:10px;}
+.mind .md{font-size:11px;color:var(--muted);line-height:1.6;}
+
+/* Toast */
+.toast{position:fixed;bottom:24px;right:24px;z-index:999;background:var(--surface);border:1px solid var(--border);border-radius:var(--rs);padding:12px 18px;font-size:13px;animation:fadeIn .3s ease;display:none;}
+.toast.toast-show{display:block;}
+.toast.toast-ok{border-color:var(--green);}
+.toast.toast-err{border-color:var(--red);}
+
+.hidden{display:none !important;}
+@keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+@keyframes pulse{0%,100%{opacity:.5}50%{opacity:1}}
+.view{animation:fadeIn .35s var(--ease);}
+.dot-live{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--green);animation:pulse 1.5s infinite;margin-right:4px;vertical-align:middle;}
+
+@media(max-width:900px){
+  .sb{width:56px;}
+  .sb .logo{text-align:center;padding:16px 0;font-size:15px;}
+  .sb .ni{justify-content:center;padding:12px 0;}
+  .sb .ni span{display:none;}
+  .sb .badge{position:absolute;top:2px;right:2px;font-size:9px;}
+  .sb .ub{justify-content:center;}.sb .ub .n,.sb .ub .r{display:none;}
+  .main{margin-left:56px;padding:16px 12px;}
+  .kpi{grid-template-columns:repeat(2,1fr);}
+  .gr2{grid-template-columns:1fr;}
+  .gr3{grid-template-columns:repeat(2,1fr);}
+}
+</style>
+</head>
+<body>
+<div class="theme-toggle" onclick="toggleTheme()" id="theme-btn"><span class="toggle-icon">🌙</span> 深色</div>
+<div class="bg-fx"></div><div class="grid-fx"></div>
+
+<!-- Sidebar -->
+<div class="sb">
+  <div class="logo">Sales<span>Mate</span></div>
+  <div class="nav">
+    <div class="ni act" onclick="go('dash')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>今日指挥台</span></div>
+    <div class="ni" onclick="go('intel')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M5 20c0-4 3-7 7-7s7 3 7 7"/></svg><span>客户作战室</span></div>
+    <div class="ni" onclick="go('notes')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg><span>笔记 & 日程</span><span class="badge">IMA</span></div>
+    <div class="ni" onclick="go('pipeline')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M18 20V10m-6 10V4M6 20v-6"/></svg><span>商机 Pipeline</span><span class="badge">4</span></div>
+    <div class="ni" onclick="go('roleplay')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg><span>AI 陪练</span><span class="badge" style="background:var(--teal)">AI</span></div>
+    <div class="ni" onclick="go('review')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span>数据 & 心态</span></div>
+  </div>
+  <div class="ub"><div class="av">张</div><div><div class="n">张明远</div><div class="r">销售总监 · 华东区</div></div></div>
+</div>
+
+<!-- Main -->
+<div class="main">
+
+  <!-- ====== 1. Dashboard ====== -->
+  <div class="view" id="v-dash">
+    <div class="ph"><div><h1>今日指挥台</h1><p><span class="dot-live"></span>数据实时 · <span id="brief-text">加载中…</span></p></div></div>
+
+    <!-- AI Brief + Calendar -->
+    <div class="gr2" style="margin-bottom:16px;">
+      <div class="cd"><div class="cd-h">🤖 AI 今日简报</div><div class="cd-b" id="daily-brief" style="font-size:14px;line-height:1.7;color:var(--dim);">加载中...</div></div>
+      <div class="cd"><div class="cd-h">📅 今日日程 <span style="font-size:11px;color:var(--muted);">本地日历</span></div><div class="cd-b" id="cal-today"><p style="color:var(--muted);font-size:13px;">加载中…</p></div></div>
+    </div>
+
+    <!-- KPI -->
+    <div class="kpi">
+      <div class="kc"><div class="kl">本月销售额</div><div class="kv">¥2.85M</div><div class="ks up">▲ 18.2%</div></div>
+      <div class="kc"><div class="kl">本月拜访</div><div class="kv">42 次</div><div class="ks up">▲ 日均 2.1</div></div>
+      <div class="kc"><div class="kl">方案转化</div><div class="kv">32.5%</div><div class="ks up">▲ 4.1%</div></div>
+      <div class="kc"><div class="kl">AI 采纳率</div><div class="kv">86%</div><div class="ks up">▲ 方案使用</div></div>
+    </div>
+
+    <!-- Reminders -->
+    <div class="cd"><div class="cd-h">✅ 今日待办 <span style="font-size:11px;color:var(--muted);">本地提醒事项</span></div><div class="cd-b" id="rem-today"><p style="color:var(--muted);font-size:13px;">加载中…</p></div></div>
+  </div>
+
+  <!-- ====== 2. Client Intel ====== -->
+  <div class="view hidden" id="v-intel">
+    <div class="ph"><div><h1>客户作战室</h1><p>输入客户名，AI 自动聚合公开信息 + CRM 历史 + 知识库案例</p></div></div>
+    <div class="cd"><div class="cd-b" style="display:flex;gap:10px;">
+      <input class="inp" id="intel-q" placeholder="输入客户名称或行业关键词…" onkeydown="if(event.key==='Enter')doIntel()">
+      <button class="bot bot-p" onclick="doIntel()">🔍 AI 分析</button>
+    </div></div>
+    <div id="intel-result" class="gr2">
+      <div class="cd"><div class="cd-h">🏢 公司概况</div><div class="cd-b intel-cell" style="color:var(--muted);text-align:center;padding:40px 0;">输入客户名开始分析</div></div>
+      <div class="cd"><div class="cd-h">🔗 决策链</div><div class="cd-b intel-cell" style="color:var(--muted);text-align:center;padding:40px 0;">—</div></div>
+      <div class="cd"><div class="cd-h">💡 AI 推荐切入点</div><div class="cd-b intel-cell" style="color:var(--muted);text-align:center;padding:40px 0;">—</div></div>
+      <div class="cd"><div class="cd-h">📋 推荐话术</div><div class="cd-b intel-cell" style="color:var(--muted);text-align:center;padding:40px 0;">—</div></div>
+    </div>
+  </div>
+
+  <!-- ====== 3. Notes & Calendar ====== -->
+  <div class="view hidden" id="v-notes">
+    <div class="ph"><div><h1>笔记 & 日程</h1><p>IMA 笔记 + 本地日历 + AI 提取待办</p></div></div>
+    <div class="gr2">
+      <div class="cd"><div class="cd-h">📝 快速笔记 <span style="font-size:11px;color:var(--muted);">保存到 IMA</span></div>
+        <div class="cd-b">
+          <textarea class="inp" id="note-content" placeholder="写下笔记，或将语音转文字…&#10;&#10;例：今天见了华东医药张总，今年目标翻倍，团队15人。周五前发方案。"></textarea>
+          <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
+            <button class="bot bot-p" onclick="saveNote()">💾 保存到 IMA</button>
+            <button class="bot bot-o" onclick="extractNote()">🤖 AI 提取待办</button>
+            <button class="bot bot-g" onclick="loadImaNotes()">📋 加载 IMA 笔记</button>
+          </div>
+        </div>
+      </div>
+      <div class="cd"><div class="cd-h">🤖 AI 提取结果</div><div class="cd-b" id="note-extract"><p style="color:var(--muted);text-align:center;padding:40px 0;">👈 输入笔记，点击 AI 提取</p></div></div>
+    </div>
+    <div class="gr2" style="margin-top:16px;">
+      <div class="cd"><div class="cd-h">📚 我的 IMA 笔记</div><div class="cd-b" id="ima-notes-list"><p style="color:var(--muted);text-align:center;padding:20px 0;">点击「加载 IMA 笔记」</p></div></div>
+      <div class="cd"><div class="cd-h">📅 我的日程（本地日历）</div><div class="cd-b" id="cal-week"><p style="color:var(--muted);text-align:center;padding:20px 0;">加载中…</p></div></div>
+    </div>
+  </div>
+
+  <!-- ====== 4. Pipeline ====== -->
+  <div class="view hidden" id="v-pipeline">
+    <div class="ph"><div><h1>商机 Pipeline</h1><p><span class="dot-live"></span>2 个商机今日有更新</p></div></div>
+    <div class="pipe">
+      <div class="pl"><div class="pl-h">新线索 <span style="color:var(--pri)">12</span></div><div class="pi"><div class="pn">某智能制造集团</div><div class="pc">工业自动化</div><div class="pa">¥580K</div><span class="tg tg-new">3天前</span></div><div class="pi"><div class="pn">华东医药</div><div class="pc">制药</div><div class="pa">¥320K</div><span class="tg tg-new">新</span></div></div>
+      <div class="pl"><div class="pl-h">需求确认 <span style="color:var(--pri)">8</span></div><div class="pi"><div class="pn">中联重科</div><div class="pc">工程机械</div><div class="pa">¥1.2M</div><span class="tg tg-hot">今日跟进</span></div></div>
+      <div class="pl"><div class="pl-h">方案提交 <span style="color:var(--pri)">6</span></div><div class="pi"><div class="pn">宁德时代</div><div class="pc">新能源</div><div class="pa">¥1.5M</div><span class="tg tg-hot">下周讲标</span></div></div>
+      <div class="pl"><div class="pl-h">谈判 <span style="color:var(--pri)">4</span></div><div class="pi"><div class="pn">某国有银行</div><div class="pc">金融</div><div class="pa">¥2.1M</div><span class="tg tg-hot">本周签约</span></div></div>
+      <div class="pl" style="border-color:rgba(45,214,118,0.2)"><div class="pl-h">成交 <span style="color:var(--green)">3</span></div><div class="pi"><div class="pn">万向集团</div><div class="pc">汽车</div><div class="pa" style="color:var(--teal)">¥960K</div><span class="tg tg-done">已回款</span></div></div>
+    </div>
+  </div>
+
+  <!-- ====== 5. Roleplay ====== -->
+  <div class="view hidden" id="v-roleplay">
+    <div class="ph"><div><h1>AI 销售陪练</h1><p>AI 扮演客户进行实战对话练习，结束自动评分</p></div></div>
+    <div class="gr2">
+      <div class="cd"><div class="cd-h">选择场景</div><div class="cd-b">
+        <select class="inp" id="rp-scenario"><option>制造业高层约访</option><option>金融客户方案呈现</option></select>
+        <button class="bot bot-p" onclick="startRP()" style="margin-top:10px;width:100%;">🎯 开始练习</button>
+      </div></div>
+      <div class="cd" id="rp-score-box" style="display:none;"><div class="cd-h">📊 评分结果</div><div class="cd-b" id="rp-score"><p style="color:var(--muted);">结束对话查看评分</p></div></div>
+    </div>
+    <div class="cd" style="margin-top:12px;" id="rp-chat-box" >
+      <div class="cd-h">💬 对话 <span id="rp-status" style="font-size:11px;color:var(--muted);">等待开始…</span></div>
+      <div class="chat" id="rp-chat"><p style="color:var(--muted);text-align:center;padding:40px 0;">选择场景，点击「开始练习」</p></div>
+      <div class="cd-b" style="border-top:1px solid var(--border);display:flex;gap:8px;" id="rp-input-area">
+        <input class="inp" id="rp-msg" placeholder="输入你的应答…" onkeydown="if(event.key==='Enter')sendRP()">
+        <button class="bot bot-p" onclick="sendRP()">发送</button>
+        <button class="bot bot-o" onclick="scoreRP()">结束评分</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ====== 6. Review ====== -->
+  <div class="view hidden" id="v-review">
+    <div class="ph"><div><h1>数据 & 心态教练</h1><p>拜访统计 · 经验复盘 · AI 策略建议</p></div></div>
+    <div class="gr3" style="margin-bottom:16px;">
+      <div class="cd"><div class="cd-b" style="text-align:center;padding:24px;"><div class="kv" style="color:var(--pri);font-family:Syne;font-size:36px;font-weight:800;">148</div><div style="font-size:11px;color:var(--muted);margin-top:4px;">历史拜访总量</div><div class="ks up" style="margin-top:4px;">▲ 本月 42 次</div></div></div>
+      <div class="cd"><div class="cd-b" style="text-align:center;padding:24px;"><div class="kv" style="color:var(--teal);font-family:Syne;font-size:36px;font-weight:800;">67%</div><div style="font-size:11px;color:var(--muted);margin-top:4px;">低谷反弹率</div><div class="ks up" style="margin-top:4px;">被拒后一周内成交</div></div></div>
+      <div class="cd"><div class="cd-b" style="text-align:center;padding:24px;"><div class="kv" style="color:var(--amber);font-family:Syne;font-size:36px;font-weight:800;">32</div><div style="font-size:11px;color:var(--muted);margin-top:4px;">平均方案准备(分钟)</div><div class="ks up" style="margin-top:4px;">▼ 比人工快 85%</div></div></div>
+    </div>
+    <div class="gr2">
+      <div class="cd"><div class="cd-h">📊 经验复盘 <span style="color:var(--teal);font-size:11px;">AI 总结</span></div><div class="cd-b" style="font-size:13px;line-height:1.9;color:var(--muted);">
+        <p>📌 <strong style="color:var(--text);">发现：</strong>你的最佳成交时段是<strong style="color:var(--teal);">上午 9-11 点</strong>（成交率 41%）。需求确认超 7 天的商机成交率降至 12%。AI 生成方案转化率高 53%。</p>
+        <p style="margin-top:8px;">📌 <strong style="color:var(--text);">丢单归因：</strong>过去 30 天丢掉 7 个，5 个卡在预算不足。建议需求确认阶段增加<strong style="color:var(--red);">预算验证环节</strong>。</p>
+      </div></div>
+      <div class="mind">
+        <div class="mh">🧠 AI 心态教练</div>
+        <div class="mq">「你的拜访量排名前 20%，但方案提交到成交转化只有 15%（均值 28%）。把时间从'见更多人'转到'把方案做更好'上。」</div>
+        <div class="md">📊 148 次拜访中，38% 停留在初次见面后无推进<br>💡 本周减少 2 次新拜访，优化 3 个在谈方案<br>🎯 按历史数据，月成交额可从 ¥2.85M 提至 ¥3.4M</div>
+        <button class="bot bot-o" style="margin-top:12px;width:100%;" onclick="go('roleplay')">🎯 去 AI 陪练提升技巧</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const API = '';
+let rpSid = '';
+
+async function api(path, opts={}) {
+  const r = await fetch(API + path, {
+    headers: {'Content-Type': 'application/json'},
+    ...opts,
+    body: opts.body ? JSON.stringify(opts.body) : undefined
+  });
+  if (!r.ok) { const e = await r.json().catch(()=>({})); throw new Error(e.detail || r.statusText); }
+  return r.json();
+}
+
+function toast(msg, ok=true) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.className = 'toast toast-show ' + (ok ? 'toast-ok' : 'toast-err');
+  setTimeout(() => t.classList.remove('toast-show'), 2500);
+}
+
+function go(name) {
+  document.querySelectorAll('.view').forEach(v => v.classList.add('hidden'));
+  document.getElementById('v-'+name).classList.remove('hidden');
+  document.querySelectorAll('.sb .ni').forEach(n => n.classList.remove('act'));
+  document.querySelectorAll('.sb .ni').forEach(n => {
+    if (n.textContent.includes(name==='dash'?'指挥台':name==='intel'?'作战室':name==='notes'?'笔记':name==='pipeline'?'Pipeline':name==='roleplay'?'陪练':'数据')) n.classList.add('act');
+  });
+}
+
+// ─── Dashboard Init ───
+(async function init() {
+  try {
+    const [brief, cal, rem] = await Promise.all([
+      api('/api/daily-brief').catch(() => ({brief:'AI 不可用'})),
+      api('/api/calendar/today').catch(() => ({events:[]})),
+      api('/api/reminders').catch(() => ({reminders:[]}))
+    ]);
+    document.getElementById('brief-text').textContent = brief.brief || '今日无特别简报';
+    document.getElementById('daily-brief').innerHTML = brief.brief ? `<p style="font-size:15px;line-height:1.7;">${brief.brief}</p>` : '<p style="color:var(--muted);">AI 服务未连接</p>';
+
+    if (cal.events && cal.events.length) {
+      document.getElementById('cal-today').innerHTML = cal.events.slice(0,5).map((e,i) =>
+        `<div class="sch"><div class="sch-t">${e.date.slice(-5)}</div><div class="sch-d d${(i%4)+1}"></div><div class="sch-c"><div class="st">${e.title}</div>${e.location?`<div class="sd">${e.location}</div>`:''}</div></div>`
+      ).join('');
+    } else document.getElementById('cal-today').innerHTML = '<p style="color:var(--muted);text-align:center;padding:16px 0;">今日无日程</p>';
+
+    if (rem.reminders && rem.reminders.length) {
+      document.getElementById('rem-today').innerHTML = rem.reminders.map(r =>
+        `<div class="sch"><div class="sch-d d1"></div><div class="sch-c"><div class="st">${r.title}</div>${r.list?`<div class="sd">${r.list}</div>`:''}</div></div>`
+      ).join('');
+    } else document.getElementById('rem-today').innerHTML = '<p style="color:var(--muted);text-align:center;padding:12px 0;font-size:12px;">提醒事项需系统授权<br><span style="font-size:11px;">请打开「系统设置 → 隐私与安全性 → 提醒事项」允许 Terminal</span></p>';
+  } catch(e) { console.error('init error:', e); }
+})();
+
+async function doneReminder(id, btn) {
+  try { await api('/api/reminders/'+id+'/complete', {method:'POST'}); btn.closest('.sch').style.opacity='0.4'; btn.remove(); toast('已完成'); }
+  catch(e) { toast('操作失败: '+e.message, false); }
+}
+
+// ─── Client Intel ───
+async function doIntel() {
+  const q = document.getElementById('intel-q').value.trim();
+  if (!q) return;
+  const cells = document.querySelectorAll('.intel-cell');
+  cells.forEach(c => c.innerHTML = '<p style="color:var(--muted);text-align:center;padding:20px;">🤖 AI 分析中…</p>');
+  try {
+    const r = await api('/api/intel/client', {method:'POST', body:{query:q}});
+    cells[0].innerHTML = `<p style="font-size:13px;line-height:1.8;">${r.overview||'—'}</p>`;
+    cells[1].innerHTML = (r.decision_chain||[]).map(d => `<p style="font-size:13px;margin-bottom:6px;"><strong>${d.role}</strong> — ${d.concern} <span style="color:var(--muted);">[${d.power}]</span></p>`).join('');
+    cells[2].innerHTML = (r.entry_points||r.pain_points||[]).map((e,i) => `<p style="font-size:13px;margin-bottom:4px;">${i+1}. ${typeof e==='string'?e:e}</p>`).join('');
+    cells[3].innerHTML = `<p style="font-size:13px;line-height:1.8;color:var(--dim);">${r.suggested_script||'—'}</p>`;
+  } catch(e) { cells.forEach(c => c.innerHTML = `<p style="color:var(--red);">错误: ${e.message}</p>`); }
+}
+
+// ─── IMA Notes ───
+async function saveNote() {
+  const content = document.getElementById('note-content').value.trim();
+  if (!content) return toast('请输入笔记内容', false);
+  try {
+    const r = await api('/api/ima/notes', {method:'POST', body:{action:'create', content}});
+    toast('✅ 已保存到 IMA: '+ (r.note_id||''));
+    document.getElementById('note-content').value = '';
+  } catch(e) { toast('保存失败: '+e.message, false); }
+}
+
+async function loadImaNotes() {
+  try {
+    const r = await api('/api/ima/notes', {method:'POST', body:{action:'list'}});
+    const notes = r.notes || [];
+    document.getElementById('ima-notes-list').innerHTML = notes.length ?
+      notes.map(n => `<div style="padding:8px 0;border-bottom:1px solid var(--border);font-size:13px;cursor:pointer;" onclick="readImaNote('${n.note_id}')"><strong>${n.title}</strong><br><span style="font-size:11px;color:var(--muted);">${n.summary||'无摘要'} · ${new Date(n.modified).toLocaleDateString()}</span></div>`).join('') :
+      '<p style="color:var(--muted);text-align:center;">暂无笔记</p>';
+  } catch(e) { toast('加载失败: '+e.message, false); }
+}
+
+async function readImaNote(id) {
+  try {
+    const r = await api('/api/ima/notes', {method:'POST', body:{action:'get', note_id:id}});
+    document.getElementById('note-content').value = r.content || '';
+    toast('✅ 已加载笔记内容');
+  } catch(e) { toast('读取失败: '+e.message, false); }
+}
+
+async function extractNote() {
+  const content = document.getElementById('note-content').value.trim();
+  if (!content) return toast('请先输入笔记内容', false);
+  document.getElementById('note-extract').innerHTML = '<p style="color:var(--teal);text-align:center;padding:20px;">🤖 AI 分析中…</p>';
+  try {
+    const r = await api('/api/notes/extract', {method:'POST', body:{content}});
+    let html = '';
+    if (r.todos && r.todos.length) {
+      html += '<p style="color:var(--teal);font-weight:600;margin-bottom:8px;">📌 待办事项</p>';
+      r.todos.forEach(t => { html += `<p style="font-size:12px;margin:4px 0;">${t.priority==='高'?'🔴':'🟡'} ${t.task} <span style="color:var(--muted);">— ${t.due||'待定'}</span></p>`; });
+    }
+    if (r.clients && r.clients.length) {
+      html += '<p style="color:var(--pri);font-weight:600;margin:10px 0 8px;">👤 客户信息</p>';
+      r.clients.forEach(c => { html += `<p style="font-size:12px;margin:4px 0;">• <strong>${c.name}</strong>: ${c.key_info||''}</p>`; if(c.company_intro) html += `<p style="font-size:11px;color:var(--muted);margin:2px 0 10px 14px;line-height:1.5;">📌 ${c.company_intro}</p>`; });
+    }
+    if (r.risks && r.risks.length) {
+      html += '<p style="color:var(--red);font-weight:600;margin:10px 0 8px;">⚠️ 风险提醒</p>';
+      r.risks.forEach(rk => { html += `<p style="font-size:12px;margin:4px 0;">• ${rk.item} <span style="color:var(--muted);">[${rk.severity}]</span></p>`; });
+    }
+    if (r.summary) html += `<p style="margin-top:10px;color:var(--dim);font-size:12px;">💬 ${r.summary}</p>`;
+    document.getElementById('note-extract').innerHTML = html || '<p style="color:var(--muted);">未能提取有效信息</p>';
+  } catch(e) { document.getElementById('note-extract').innerHTML = `<p style="color:var(--red);">错误: ${e.message}</p>`; }
+}
+
+// ─── Calendar ───
+(async function loadCal() {
+  try { const r = await api('/api/calendar/today'); if (r.events) {
+    document.getElementById('cal-week').innerHTML = r.events.slice(0,7).map((e,i) =>
+      `<div class="sch"><div class="sch-t">${e.date.slice(-5)}</div><div class="sch-d d${(i%4)+1}"></div><div class="sch-c"><div class="st">${e.title}</div>${e.location?`<div class="sd">📍 ${e.location}</div>`:''}</div></div>`
+    ).join('') || '<p style="color:var(--muted);text-align:center;">本周无日程</p>';
+  }} catch(e) {}
+})();
+
+// ─── Roleplay ───
+async function startRP() {
+  try {
+    const sc = document.getElementById('rp-scenario').value;
+    const r = await api('/api/roleplay/start', {method:'POST', body:{scenario: sc}});
+    rpSid = r.session_id;
+    document.getElementById('rp-chat').innerHTML = `<div class="msg m-ai"><div class="m-av">🤖</div><div class="m-txt">${r.opening}</div></div>`;
+    document.getElementById('rp-status').innerHTML = '<span style="color:var(--teal);">● 对话中</span>';
+    document.getElementById('rp-score-box').style.display = 'none';
+  } catch(e) { toast('启动失败: '+e.message, false); }
+}
+
+async function sendRP() {
+  if (!rpSid) return toast('请先开始练习', false);
+  const msg = document.getElementById('rp-msg').value.trim();
+  if (!msg) return;
+  document.getElementById('rp-msg').value = '';
+  const chat = document.getElementById('rp-chat');
+  chat.innerHTML += `<div class="msg m-user"><div class="m-av">👤</div><div class="m-txt">${msg}</div></div>`;
+  chat.innerHTML += '<div class="msg m-ai"><div class="m-av">🤖</div><div class="m-txt">思考中…</div></div>';
+  chat.scrollTop = chat.scrollHeight;
+  try {
+    const r = await api('/api/roleplay/message', {method:'POST', body:{session_id:rpSid, message:msg}});
+    chat.lastElementChild.querySelector('.m-txt').textContent = r.reply;
+    chat.scrollTop = chat.scrollHeight;
+  } catch(e) {
+    chat.lastElementChild.querySelector('.m-txt').textContent = '错误: '+e.message;
+  }
+}
+
+async function scoreRP() {
+  if (!rpSid) return toast('没有进行中的对话', false);
+  try {
+    const r = await api('/api/roleplay/score', {method:'POST', body:{session_id:rpSid, scenario:''}});
+    document.getElementById('rp-score-box').style.display = '';
+    document.getElementById('rp-score').innerHTML = `
+      <p style="font-family:Syne;font-size:32px;font-weight:800;color:var(--pri);">${r.score||'—'}</p>
+      <p style="font-size:12px;color:var(--muted);">综合评分</p>
+      ${r.strengths ? '<p style="margin-top:10px;font-size:12px;color:var(--green);">✅ '+r.strengths.join(' · ')+'</p>' : ''}
+      ${r.improvements ? '<p style="margin-top:6px;font-size:12px;color:var(--amber);">⚠ '+r.improvements.join(' · ')+'</p>' : ''}
+      ${r.better_script_example ? '<p style="margin-top:10px;font-size:12px;color:var(--dim);">💡 更好:「'+r.better_script_example+'」</p>' : ''}
+      ${r.overall ? '<p style="margin-top:8px;font-size:12px;color:var(--text);">'+r.overall+'</p>' : ''}
+    `;
+    document.getElementById('rp-status').innerHTML = '<span style="color:var(--green);">✓ 已评分</span>';
+    rpSid = '';
+  } catch(e) { toast('评分失败: '+e.message, false); }
+}
+
+// Theme toggle
+(function initTheme(){const t=localStorage.getItem('salesmate-theme');if(t)document.documentElement.setAttribute('data-theme',t);updateToggleBtn()})();
+function toggleTheme(){const el=document.documentElement;const cur=el.getAttribute('data-theme')==='light'?'dark':'light';el.setAttribute('data-theme',cur);localStorage.setItem('salesmate-theme',cur);updateToggleBtn()}
+function updateToggleBtn(){const btn=document.getElementById('theme-btn');if(!btn)return;const isLight=document.documentElement.getAttribute('data-theme')==='light';btn.innerHTML=isLight?'<span class="toggle-icon">☀️</span> 浅色':'<span class="toggle-icon">🌙</span> 深色'}
+
+// Init
+go('dash');
+</script>
+</body>
+</html>
