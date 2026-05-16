@@ -120,6 +120,39 @@ def _dashboard(store: dict) -> dict:
         'hot_opportunities': hot_opps
     }
 
+def _client_detail(store: dict, client_id: str) -> dict:
+    client = next((c for c in store['clients'] if c.get('id') == client_id), None)
+    if not client:
+        raise HTTPException(404, 'Client not found')
+    opportunities = [o for o in store['opportunities'] if o.get('client_id') == client_id]
+    activities = sorted(
+        [a for a in store['activities'] if a.get('client_id') == client_id],
+        key=lambda a: a.get('created_at', ''),
+        reverse=True
+    )
+    tasks = sorted(
+        [t for t in store['tasks'] if t.get('client_id') == client_id],
+        key=lambda t: (t.get('done', False), t.get('created_at', '')),
+        reverse=False
+    )
+    open_tasks = [t for t in tasks if not t.get('done')]
+    risks = [o.get('risk') for o in opportunities if o.get('risk')]
+    next_actions = [o.get('next_action') for o in opportunities if o.get('next_action')]
+    return {
+        'client': client,
+        'opportunities': opportunities,
+        'activities': activities[:12],
+        'tasks': tasks[:12],
+        'brief': {
+            'open_tasks': len(open_tasks),
+            'open_opportunities': len([o for o in opportunities if o.get('stage') != '成交']),
+            'pipeline_amount': sum(int(o.get('amount') or 0) for o in opportunities if o.get('stage') != '成交'),
+            'latest_activity': activities[0] if activities else None,
+            'next_action': next_actions[0] if next_actions else '',
+            'risk': risks[0] if risks else ''
+        }
+    }
+
 # ─── IMA helpers ────────────────────────────────────────
 def _ima(api_path: str, body: dict = None) -> dict:
     """调用 IMA API
@@ -297,6 +330,11 @@ async def workspace():
 async def pipeline():
     store = _load_store()
     return {'pipeline': _pipeline_summary(store)}
+
+@app.get('/api/clients/{client_id}')
+async def client_detail(client_id: str):
+    store = _load_store()
+    return _client_detail(store, client_id)
 
 @app.post('/api/tasks/{task_id}/complete')
 async def complete_task(task_id: str, req: TaskUpdateReq):

@@ -16,6 +16,7 @@ The first upgrade turns the prototype into a small sales loop:
 2. Extract clients, todos, and risks with AI.
 3. Save the extraction into the local SalesMate workspace.
 4. Review generated clients, opportunities, and follow-up tasks from the dashboard and Pipeline.
+5. Open a Pipeline opportunity to edit the deal and review the linked client battlecard.
 
 Runtime workspace data is stored in `data/salesmate.json` and is intentionally ignored by Git.
 

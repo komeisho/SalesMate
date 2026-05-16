@@ -111,6 +111,14 @@ body{font-family:"Noto Sans SC",-apple-system,"PingFang SC",sans-serif;backgroun
 .drawer-meta .ml{font-size:10px;color:var(--muted);margin-bottom:4px;}
 .drawer-meta .mv{font-size:13px;font-weight:700;}
 .drawer-actions{display:flex;gap:8px;margin-top:14px;}
+.context-block{border:1px solid var(--border);border-radius:var(--rxs);padding:12px;margin:14px 0;background:rgba(255,255,255,0.018);}
+.context-block h3{font-size:12px;margin-bottom:8px;color:var(--text);}
+.context-line{font-size:12px;line-height:1.6;color:var(--dim);padding:7px 0;border-top:1px solid var(--border);}
+.context-line:first-of-type{border-top:none;}
+.context-line strong{color:var(--text);}
+.mini-list{display:grid;gap:7px;}
+.mini-item{font-size:12px;line-height:1.5;color:var(--dim);border:1px solid var(--border);border-radius:var(--rxs);padding:9px;}
+.mini-item .mini-title{color:var(--text);font-weight:600;margin-bottom:2px;}
 
 /* Bot */
 .bot{display:inline-flex;align-items:center;gap:7px;padding:10px 20px;border:none;border-radius:var(--rxs);font-size:13px;font-weight:600;cursor:pointer;transition:all var(--ease);font-family:inherit;}
@@ -336,6 +344,10 @@ textarea.inp{min-height:140px;resize:vertical;line-height:1.7;}
     <div class="mi"><div class="ml">当前阶段</div><div class="mv" id="opp-current-stage">—</div></div>
     <div class="mi"><div class="ml">商机金额</div><div class="mv" id="opp-current-amount">—</div></div>
   </div>
+  <div class="context-block" id="client-context">
+    <h3>客户作战卡</h3>
+    <div class="context-line">加载客户上下文…</div>
+  </div>
   <div class="form-row">
     <label for="opp-stage">阶段</label>
     <select class="inp" id="opp-stage">
@@ -365,6 +377,14 @@ textarea.inp{min-height:140px;resize:vertical;line-height:1.7;}
   <div class="drawer-actions">
     <button class="bot bot-p" onclick="saveOpportunity()">保存商机</button>
     <button class="bot bot-o" onclick="closeOppDrawer()">取消</button>
+  </div>
+  <div class="context-block">
+    <h3>历史跟进</h3>
+    <div class="mini-list" id="client-activities"><div class="context-line">暂无跟进记录</div></div>
+  </div>
+  <div class="context-block">
+    <h3>关联任务</h3>
+    <div class="mini-list" id="client-tasks"><div class="context-line">暂无任务</div></div>
   </div>
 </aside>
 
@@ -472,7 +492,7 @@ function renderPipeline(pipeline) {
     <div class="pl">
       <div class="pl-h">${esc(stage.stage)} <span style="color:var(--pri)">${stage.count}</span></div>
       ${(stage.items || []).map(opp => `
-        <div class="pi" onclick="openOppDrawer('${esc(opp.id)}')">
+        <div class="pi" onclick="openOppDrawer('${esc(opp.id)}','${esc(opp.client_id)}')">
           <div class="pn">${esc(opp.client_name)}</div>
           <div class="pc">${esc(opp.next_action || '待补充下一步')}</div>
           <div class="pa">${fmtMoney(opp.amount)}</div>
@@ -491,7 +511,7 @@ function findOpportunity(id) {
   return null;
 }
 
-function openOppDrawer(id) {
+function openOppDrawer(id, clientId='') {
   const opp = findOpportunity(id);
   if (!opp) return toast('未找到商机', false);
   activeOppId = id;
@@ -504,8 +524,10 @@ function openOppDrawer(id) {
   document.getElementById('opp-next-action').value = opp.next_action || '';
   document.getElementById('opp-next-due').value = opp.next_due || '';
   document.getElementById('opp-risk').value = opp.risk || '';
+  renderClientContext(null);
   document.getElementById('opp-mask').classList.remove('hidden');
   document.getElementById('opp-drawer').classList.remove('hidden');
+  loadClientContext(clientId || opp.client_id);
 }
 
 function closeOppDrawer() {
@@ -529,6 +551,48 @@ async function saveOpportunity() {
     closeOppDrawer();
     await refreshWorkspace();
   } catch(e) { toast('保存失败: '+e.message, false); }
+}
+
+async function loadClientContext(clientId) {
+  if (!clientId) return;
+  try {
+    const detail = await api('/api/clients/'+clientId);
+    renderClientContext(detail);
+  } catch(e) {
+    document.getElementById('client-context').innerHTML = `<h3>客户作战卡</h3><div class="context-line">客户上下文加载失败：${esc(e.message)}</div>`;
+  }
+}
+
+function renderClientContext(detail) {
+  if (!detail) {
+    document.getElementById('client-context').innerHTML = '<h3>客户作战卡</h3><div class="context-line">加载客户上下文…</div>';
+    document.getElementById('client-activities').innerHTML = '<div class="context-line">加载中…</div>';
+    document.getElementById('client-tasks').innerHTML = '<div class="context-line">加载中…</div>';
+    return;
+  }
+  const c = detail.client || {};
+  const b = detail.brief || {};
+  document.getElementById('client-context').innerHTML = `
+    <h3>客户作战卡</h3>
+    <div class="context-line"><strong>${esc(c.name)}</strong>${c.industry ? ' · '+esc(c.industry) : ''}</div>
+    <div class="context-line">${esc(c.summary || '暂无客户摘要')}</div>
+    <div class="context-line">进行中商机：<strong>${b.open_opportunities || 0}</strong> · 未完成任务：<strong>${b.open_tasks || 0}</strong> · 金额：<strong>${fmtMoney(b.pipeline_amount)}</strong></div>
+    ${b.next_action ? `<div class="context-line">下一步：${esc(b.next_action)}</div>` : ''}
+    ${b.risk ? `<div class="context-line">主要风险：${esc(b.risk)}</div>` : ''}
+  `;
+  document.getElementById('client-activities').innerHTML = (detail.activities || []).map(a => `
+    <div class="mini-item">
+      <div class="mini-title">${esc(a.summary || '跟进记录')}</div>
+      <div>${esc((a.content || '').slice(0, 120))}</div>
+      <div style="font-size:11px;color:var(--muted);margin-top:4px;">${esc((a.created_at || '').replace('T', ' '))}</div>
+    </div>
+  `).join('') || '<div class="context-line">暂无跟进记录。可以从「笔记 & 日程」沉淀新的客户记录。</div>';
+  document.getElementById('client-tasks').innerHTML = (detail.tasks || []).map(t => `
+    <div class="mini-item">
+      <div class="mini-title">${t.done ? '已完成' : '待推进'} · ${esc(t.title)}</div>
+      <div>${esc(t.due || '待定')} · 优先级 ${esc(t.priority || '中')}</div>
+    </div>
+  `).join('') || '<div class="context-line">暂无关联任务</div>';
 }
 
 async function completeTask(id) {
@@ -687,6 +751,8 @@ async function scoreRP() {
 (function initTheme(){const t=localStorage.getItem('salesmate-theme');if(t)document.documentElement.setAttribute('data-theme',t);updateToggleBtn()})();
 function toggleTheme(){const el=document.documentElement;const cur=el.getAttribute('data-theme')==='light'?'dark':'light';el.setAttribute('data-theme',cur);localStorage.setItem('salesmate-theme',cur);updateToggleBtn()}
 function updateToggleBtn(){const btn=document.getElementById('theme-btn');if(!btn)return;const isLight=document.documentElement.getAttribute('data-theme')==='light';btn.innerHTML=isLight?'<span class="toggle-icon">☀️</span> 浅色':'<span class="toggle-icon">🌙</span> 深色'}
+
+window.SalesMate = {go, refreshWorkspace, openOppDrawer, closeOppDrawer, loadClientContext};
 
 // Init
 go('dash');
