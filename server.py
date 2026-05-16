@@ -259,6 +259,7 @@ class TaskUpdateReq(BaseModel):
 
 class OpportunityUpdateReq(BaseModel):
     stage: str = ''
+    amount: Optional[int] = None
     next_action: str = ''
     next_due: str = ''
     risk: str = ''
@@ -317,11 +318,13 @@ async def update_opportunity(opp_id: str, req: OpportunityUpdateReq):
                 if req.stage not in PIPELINE_STAGES:
                     raise HTTPException(400, 'Invalid pipeline stage')
                 opp['stage'] = req.stage
-            if req.next_action:
+            if req.amount is not None:
+                opp['amount'] = max(0, int(req.amount))
+            if req.next_action != '':
                 opp['next_action'] = req.next_action
-            if req.next_due:
+            if req.next_due != '':
                 opp['next_due'] = req.next_due
-            if req.risk:
+            if req.risk != '':
                 opp['risk'] = req.risk
             opp['updated_at'] = _now_iso()
             _save_store(store)

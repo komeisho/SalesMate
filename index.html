@@ -97,6 +97,21 @@ body{font-family:"Noto Sans SC",-apple-system,"PingFang SC",sans-serif;backgroun
 .pi .pc{font-size:11px;color:var(--muted);}
 .pi .pa{font-family:Syne,sans-serif;font-size:13px;font-weight:700;color:var(--pri);margin-top:5px;}
 
+/* Drawer */
+.drawer-mask{position:fixed;inset:0;background:rgba(0,0,0,0.34);z-index:80;backdrop-filter:blur(4px);}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(420px,100vw);background:var(--surface);border-left:1px solid var(--border);z-index:90;padding:22px;box-shadow:-18px 0 40px rgba(0,0,0,0.24);overflow-y:auto;}
+.drawer-h{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:18px;}
+.drawer-h h2{font-size:18px;line-height:1.3;}
+.drawer-h p{font-size:12px;color:var(--muted);margin-top:3px;}
+.drawer-close{width:32px;height:32px;border-radius:var(--rxs);border:1px solid var(--border);background:transparent;color:var(--text);cursor:pointer;}
+.form-row{margin-bottom:12px;}
+.form-row label{display:block;font-size:11px;color:var(--muted);margin-bottom:6px;}
+.drawer-meta{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0 16px;}
+.drawer-meta .mi{border:1px solid var(--border);border-radius:var(--rxs);padding:10px;}
+.drawer-meta .ml{font-size:10px;color:var(--muted);margin-bottom:4px;}
+.drawer-meta .mv{font-size:13px;font-weight:700;}
+.drawer-actions{display:flex;gap:8px;margin-top:14px;}
+
 /* Bot */
 .bot{display:inline-flex;align-items:center;gap:7px;padding:10px 20px;border:none;border-radius:var(--rxs);font-size:13px;font-weight:600;cursor:pointer;transition:all var(--ease);font-family:inherit;}
 .bot-p{background:linear-gradient(135deg,var(--pri),#9b8bff);color:#fff;box-shadow:0 4px 14px var(--pri-g);}
@@ -172,6 +187,7 @@ textarea.inp{min-height:140px;resize:vertical;line-height:1.7;}
   .kpi{grid-template-columns:repeat(2,1fr);}
   .gr2{grid-template-columns:1fr;}
   .gr3{grid-template-columns:repeat(2,1fr);}
+  .drawer{width:100vw;}
 }
 </style>
 </head>
@@ -307,11 +323,57 @@ textarea.inp{min-height:140px;resize:vertical;line-height:1.7;}
 </div>
 
 <div class="toast" id="toast"></div>
+<div class="drawer-mask hidden" id="opp-mask" onclick="closeOppDrawer()"></div>
+<aside class="drawer hidden" id="opp-drawer" aria-label="商机详情">
+  <div class="drawer-h">
+    <div>
+      <h2 id="opp-title">商机详情</h2>
+      <p id="opp-subtitle">编辑下一步推进动作</p>
+    </div>
+    <button class="drawer-close" onclick="closeOppDrawer()" title="关闭">×</button>
+  </div>
+  <div class="drawer-meta">
+    <div class="mi"><div class="ml">当前阶段</div><div class="mv" id="opp-current-stage">—</div></div>
+    <div class="mi"><div class="ml">商机金额</div><div class="mv" id="opp-current-amount">—</div></div>
+  </div>
+  <div class="form-row">
+    <label for="opp-stage">阶段</label>
+    <select class="inp" id="opp-stage">
+      <option>新线索</option>
+      <option>需求确认</option>
+      <option>方案提交</option>
+      <option>谈判</option>
+      <option>成交</option>
+    </select>
+  </div>
+  <div class="form-row">
+    <label for="opp-amount">金额</label>
+    <input class="inp" id="opp-amount" type="number" min="0" step="1000">
+  </div>
+  <div class="form-row">
+    <label for="opp-next-action">下一步动作</label>
+    <textarea class="inp" id="opp-next-action" style="min-height:88px;"></textarea>
+  </div>
+  <div class="form-row">
+    <label for="opp-next-due">截止时间</label>
+    <input class="inp" id="opp-next-due" placeholder="例如：今天 / 本周五 / 2026-05-20">
+  </div>
+  <div class="form-row">
+    <label for="opp-risk">风险</label>
+    <textarea class="inp" id="opp-risk" style="min-height:88px;"></textarea>
+  </div>
+  <div class="drawer-actions">
+    <button class="bot bot-p" onclick="saveOpportunity()">保存商机</button>
+    <button class="bot bot-o" onclick="closeOppDrawer()">取消</button>
+  </div>
+</aside>
 
 <script>
 const API = '';
 let rpSid = '';
 let lastExtraction = null;
+let currentWorkspace = null;
+let activeOppId = '';
 
 async function api(path, opts={}) {
   const r = await fetch(API + path, {
@@ -384,6 +446,7 @@ async function refreshWorkspace() {
 }
 
 function renderWorkspace(workspace) {
+  currentWorkspace = workspace;
   const m = workspace.dashboard.metrics;
   document.getElementById('kpi-clients').textContent = m.clients;
   document.getElementById('kpi-opps').textContent = m.open_opportunities;
@@ -409,7 +472,7 @@ function renderPipeline(pipeline) {
     <div class="pl">
       <div class="pl-h">${esc(stage.stage)} <span style="color:var(--pri)">${stage.count}</span></div>
       ${(stage.items || []).map(opp => `
-        <div class="pi">
+        <div class="pi" onclick="openOppDrawer('${esc(opp.id)}')">
           <div class="pn">${esc(opp.client_name)}</div>
           <div class="pc">${esc(opp.next_action || '待补充下一步')}</div>
           <div class="pa">${fmtMoney(opp.amount)}</div>
@@ -418,6 +481,54 @@ function renderPipeline(pipeline) {
       `).join('') || '<p style="color:var(--muted);font-size:12px;padding:8px;">暂无商机</p>'}
     </div>
   `).join('');
+}
+
+function findOpportunity(id) {
+  for (const stage of (currentWorkspace?.pipeline || [])) {
+    const found = (stage.items || []).find(opp => opp.id === id);
+    if (found) return found;
+  }
+  return null;
+}
+
+function openOppDrawer(id) {
+  const opp = findOpportunity(id);
+  if (!opp) return toast('未找到商机', false);
+  activeOppId = id;
+  document.getElementById('opp-title').textContent = opp.client_name;
+  document.getElementById('opp-subtitle').textContent = opp.next_action || '补充下一步动作，让商机继续向前';
+  document.getElementById('opp-current-stage').textContent = opp.stage;
+  document.getElementById('opp-current-amount').textContent = fmtMoney(opp.amount);
+  document.getElementById('opp-stage').value = opp.stage || '新线索';
+  document.getElementById('opp-amount').value = opp.amount || 0;
+  document.getElementById('opp-next-action').value = opp.next_action || '';
+  document.getElementById('opp-next-due').value = opp.next_due || '';
+  document.getElementById('opp-risk').value = opp.risk || '';
+  document.getElementById('opp-mask').classList.remove('hidden');
+  document.getElementById('opp-drawer').classList.remove('hidden');
+}
+
+function closeOppDrawer() {
+  activeOppId = '';
+  document.getElementById('opp-mask').classList.add('hidden');
+  document.getElementById('opp-drawer').classList.add('hidden');
+}
+
+async function saveOpportunity() {
+  if (!activeOppId) return;
+  const body = {
+    stage: document.getElementById('opp-stage').value,
+    amount: Number(document.getElementById('opp-amount').value || 0),
+    next_action: document.getElementById('opp-next-action').value.trim(),
+    next_due: document.getElementById('opp-next-due').value.trim(),
+    risk: document.getElementById('opp-risk').value.trim()
+  };
+  try {
+    await api('/api/opportunities/'+activeOppId, {method:'POST', body});
+    toast('商机已更新');
+    closeOppDrawer();
+    await refreshWorkspace();
+  } catch(e) { toast('保存失败: '+e.message, false); }
 }
 
 async function completeTask(id) {
